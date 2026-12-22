@@ -1,0 +1,14 @@
+WILMA | Wild Life Management Assistant by LJQUJD
+
+This source tree contains the 1.4.2 development candidate. The current Windows release is 1.4.1.
+For the Windows app, use the complete Windows ZIP from Wild Sanctum.
+
+1. Finish active work, close WILMA and extract the ZIP into a new folder.
+2. Leave WebView2Loader.dll beside WILMA.exe and keep the Tutorials folder.
+3. Open WILMA.exe. Check the version in the sidebar and confirm the folders you want to manage.
+4. Website links are optional. Enable them from Start here and disable them in Options.
+
+The installed app checks for updates at startup and every 12 hours.
+You decide when to update. Save your work before choosing Update and restart.
+
+See README.md and VERIFY.md for installation, file checks and privacy information.

@@ -1,0 +1,379 @@
+{
+  "resources": [
+    {
+      "id": "game",
+      "title": "Wild Life RPG on Patreon",
+      "url": "https://www.patreon.com/adeptussteve"
+    },
+    {
+      "id": "substar",
+      "title": "Wild Life RPG on SubscribeStar",
+      "url": "https://subscribestar.adult/wild-life"
+    },
+    {
+      "id": "steam",
+      "title": "Wild Life on Steam",
+      "url": "https://store.steampowered.com/app/1032980/Wild_Life/"
+    },
+    {
+      "id": "issues",
+      "title": "Common Issues and Errors",
+      "url": "https://docs.google.com/document/d/1QLD3Qo3wNE8vW3iJqTUfEewECm0JB4yOtGc_FSxwXZI/edit"
+    },
+    {
+      "id": "sandbox-guide",
+      "title": "Sandbox Basics: written guide",
+      "url": "https://docs.google.com/document/d/1AwNmy2ra3Uo4koiUGxPdsaZ7x1DmV0uHuov8h5Syn6g/edit"
+    },
+    {
+      "id": "sandbox-video",
+      "title": "Sandbox Basics: official video",
+      "url": "https://www.youtube.com/watch?v=JQUCDfT2PeM"
+    },
+    {
+      "id": "poser",
+      "title": "Custom Poser: official video",
+      "url": "https://www.youtube.com/watch?v=7s-pU9I-Kqg"
+    },
+    {
+      "id": "events",
+      "title": "Event System: official video",
+      "url": "https://www.youtube.com/watch?v=fxLIaP41nVs"
+    },
+    {
+      "id": "ui",
+      "title": "Custom UI: official video",
+      "url": "https://www.youtube.com/watch?v=xW8c7s7z778"
+    },
+    {
+      "id": "lighting",
+      "title": "Lighting: official video",
+      "url": "https://www.youtube.com/watch?v=6605VKTg1eM"
+    },
+    {
+      "id": "official-videos",
+      "title": "Wild Life official tutorial channel",
+      "url": "https://www.youtube.com/@Wild-Life-Game"
+    },
+    {
+      "id": "lua",
+      "title": "Wild Life Lua documentation",
+      "url": "https://wildlife.adult/Documentation/Lua/v1/WildLifeLuaDocumentation.html"
+    },
+    {
+      "id": "preset-guide",
+      "title": "Character preset or custom character?",
+      "url": "https://www.patreon.com/ljqujd/posts/character-preset-163040799"
+    },
+    {
+      "id": "character-online",
+      "title": "Custom character video online",
+      "url": "https://mega.nz/file/eR5HCBBa#oMVS9vH-YDDGqnxUFfwESzQv_VrUCuQ9FsHqngJKgeo"
+    },
+    {
+      "id": "props-online",
+      "title": "Custom prop / hair video online",
+      "url": "https://mega.nz/file/3FwWHBCB#Ocx3BEf804X-BOJYVWdSfVzhgJu5dpxjJhxtAmlOkQU"
+    },
+    {
+      "id": "creator",
+      "title": "LJQUJD on Patreon",
+      "url": "https://www.patreon.com/cw/ljqujd"
+    },
+    {
+      "id": "sanctum",
+      "title": "Join Wild Sanctum on Discord",
+      "url": "https://discord.com/invite/s9Bj54hf7c"
+    },
+    {
+      "id": "sanctum-welcome",
+      "title": "About Wild Sanctum",
+      "url": "https://www.patreon.com/ljqujd/posts/welcome-to-wild-88294288"
+    },
+    {
+      "id": "wlmm",
+      "title": "Wild Life Mod Manager by Lucky",
+      "url": "https://wlmm.luckybot.one/"
+    },
+    {
+      "id": "wlmm-help",
+      "title": "WLMM help & compatibility",
+      "url": "https://wlmm.luckybot.one/faq"
+    },
+    {
+      "id": "lucky",
+      "title": "Support Lucky",
+      "url": "https://ko-fi.com/lucky_dev"
+    },
+    {
+      "id": "performance-guide",
+      "title": "LJQUJD’s Wild Life performance guide",
+      "url": "https://www.patreon.com/ljqujd/posts/wild-life-and-114488138?collection=823589"
+    },
+    {
+      "id": "blender",
+      "title": "Blender 5.0 or newer",
+      "url": "https://www.blender.org/download/"
+    },
+    {
+      "id": "psk-addon",
+      "title": "Unreal PSK/PSA by DarklightGames",
+      "url": "https://extensions.blender.org/add-ons/io-scene-psk-psa/"
+    },
+    {
+      "id": "fmodel",
+      "title": "FModel",
+      "url": "https://fmodel.app/"
+    },
+    {
+      "id": "wl-mappings",
+      "title": "Wild Life mappings by Lucky",
+      "url": "https://github.com/Lucky-ImF/WL-Mappings"
+    },
+    {
+      "id": "weightpilot",
+      "title": "WeightPilot on Wild Sanctum",
+      "url": "https://discord.com/channels/1080948953161400320/1560345465814523994"
+    },
+    {
+      "id": "xnconvert",
+      "title": "XnConvert",
+      "url": "https://www.xnview.com/en/xnconvert/"
+    },
+    {
+      "id": "png-reference",
+      "title": "PNG compression reference",
+      "url": "https://www.w3.org/TR/png-3/"
+    }
+  ],
+  "basics": [
+    {
+      "id": "custom-characters",
+      "title": "Use a custom character",
+      "description": "Find an installed character in Prop Collections and bring it into your scene. Watch where the creator opens the sandbox tools.",
+      "resource": "character-online",
+      "duration": "1:55",
+      "poster": "/lesson-characters.jpg"
+    },
+    {
+      "id": "custom-props",
+      "title": "Use a custom prop or hairstyle",
+      "description": "Bring a saved prop into your scene. This example attaches custom hair to a character; furniture and other scene props are placed in the world.",
+      "resource": "props-online",
+      "duration": "1:10",
+      "poster": "/lesson-props.jpg"
+    }
+  ],
+  "advanced": [
+    {
+      "id": "poser",
+      "title": "Custom poser",
+      "description": "Adjust a character’s pose and save your own poses. Start here when the built-in animations are not quite what you need.",
+      "resource": "poser"
+    },
+    {
+      "id": "animation",
+      "title": "Custom animation",
+      "description": "Build on posing to make movement over time. Open the official tutorial channel to find the animation lessons.",
+      "resource": "official-videos"
+    },
+    {
+      "id": "events",
+      "title": "Event system",
+      "description": "Make things happen when a player interacts with a scene. Learn the triggers and actions before combining them.",
+      "resource": "events"
+    },
+    {
+      "id": "ui",
+      "title": "Custom UI",
+      "description": "Build buttons and other interface elements for your scenes. Useful after you understand scene interactions.",
+      "resource": "ui"
+    },
+    {
+      "id": "lighting",
+      "title": "Lighting",
+      "description": "Shape the mood of your scene with lights. Compare the look and performance as you add them.",
+      "resource": "lighting"
+    },
+    {
+      "id": "bones",
+      "title": "Bone controls",
+      "description": "Fine-tune individual character parts. Open the Bone Controls section of the written Sandbox Basics guide.",
+      "resource": "sandbox-guide"
+    },
+    {
+      "id": "lua",
+      "title": "Lua scripting reference",
+      "description": "For creators ready to write scripts: the official API reference for Lua Props, events, functions and scene interactions.",
+      "resource": "lua"
+    }
+  ],
+  "faq": [
+    {
+      "id": "download",
+      "group": "Getting the game",
+      "question": "Where do I get the current game?",
+      "answer": "Use the developer’s Patreon or SubscribeStar for the current builds and download instructions. You can download a build manually or use the official launcher when offered. WILMA manages your content; it does not supply or unlock the game.",
+      "resources": [
+        "game",
+        "substar"
+      ]
+    },
+    {
+      "id": "tiers",
+      "group": "Getting the game",
+      "question": "Which supporter tier or build do I need?",
+      "answer": "Check the developer’s current membership page before paying. The supplied developer FAQ describes earlier access for higher tiers and a later public build, which can have limited characters or censored content. Prices, timing and access can change.",
+      "resources": [
+        "game",
+        "substar"
+      ]
+    },
+    {
+      "id": "steam",
+      "group": "Getting the game",
+      "question": "Why is the Steam demo different?",
+      "answer": "The older Steam demo uses Unreal Engine 4. The newer supporter builds use Unreal Engine 5 and have expanded sandbox tools. Do not use the old Steam demo’s system requirements as a reliable guide for the newer game.",
+      "resources": [
+        "steam",
+        "game"
+      ]
+    },
+    {
+      "id": "release",
+      "group": "Getting the game",
+      "question": "When is the full game coming out, and what about consoles?",
+      "answer": "The developer FAQ supplied for this update names February 2027 as a target, not a guaranteed release date. It describes a Steam release and says consoles are unlikely. Check the developer’s latest news for changes, final pricing and any supporter-key arrangements.",
+      "resources": [
+        "game",
+        "steam"
+      ]
+    },
+    {
+      "id": "creator-mode",
+      "group": "Using custom content",
+      "question": "Why can’t I open Edit Mode?",
+      "answer": "From the main menu, choose Sandbox. On Select Mode, choose Create, then load a scene. Create gives you the sandbox tools and Edit Mode. Play can still load saved scenes, but it hides Edit Mode. Go back and choose Create if you want to spawn Prop Collections or edit.",
+      "resources": [
+        "sandbox-guide",
+        "sandbox-video"
+      ]
+    },
+    {
+      "id": "scene",
+      "group": "Using custom content",
+      "question": "How do I open a scene installed through WILMA?",
+      "answer": "In Wild Life’s main menu choose Sandbox, then Create. On Select Sandbox Scene, open Saves, find the installed scene and click Load. This opens the whole saved scene. Play can also load it, but Create keeps Edit Mode and the sandbox tools available.",
+      "resources": []
+    },
+    {
+      "id": "manual-import",
+      "group": "Using custom content",
+      "question": "Can I import content in the game without WILMA?",
+      "answer": "Yes. On Select Sandbox Scene, use Import at the bottom and choose the downloaded WL content file. The game tells you whether it imported a sandbox scene or a Prop Collection. Load a scene from Saves. For a Prop Collection, load any scene in Create mode and use Edit Mode → Prop Collections.",
+      "resources": []
+    },
+    {
+      "id": "preset",
+      "group": "Using custom content",
+      "question": "What is a character preset?",
+      "answer": "A preset saves the appearance of one of the game’s built-in characters using its character customisation options. Look for these in the character customisation / preset menus.",
+      "resources": [
+        "preset-guide"
+      ]
+    },
+    {
+      "id": "custom",
+      "group": "Using custom content",
+      "question": "I installed a custom character. Why is it not in my presets?",
+      "answer": "A character or avatar can be shared as a Prop Collection or inside a whole saved scene. Check WILMA’s installation review. If it says Scenes, use Sandbox → Create → Saves, select the scene and click Load. If it says Prop Collections, load any scene in Create mode, open Edit Mode → Prop Collections, then drag in the character. Follow the creator’s extra instructions.",
+      "resources": [
+        "preset-guide"
+      ]
+    },
+    {
+      "id": "props",
+      "group": "Using custom content",
+      "question": "How do I use custom hair, furniture and other props?",
+      "answer": "For an installed Prop Collection, choose Sandbox → Create and load a scene. Open Edit Mode → Prop Collections and drag the item into your scene. Furniture is usually placed in the world; hair and accessories may need attaching to a character. The short prop video shows a hair example.",
+      "resources": [
+        "props-online",
+        "sandbox-guide"
+      ]
+    },
+    {
+      "id": "install",
+      "group": "Using custom content",
+      "question": "What does installing .wlsave or .zip content do?",
+      "answer": "Drop the download into Install content in WILMA, review it, and check its destination. Close the game before confirming installation. A scene is loaded from Sandbox → Create → Saves → Load. A Prop Collection is added to an already loaded scene using Edit Mode → Prop Collections. A character can be shared in either form.",
+      "resources": [
+        "preset-guide"
+      ]
+    },
+    {
+      "id": "missing",
+      "group": "Troubleshooting",
+      "question": "Something I installed is missing or looks wrong. What next?",
+      "answer": "Check that WILMA and Wild Life use the same SandboxSaveGames folder. The game’s Select Sandbox Scene screen has Change sandbox save folder. Look in Saves for scenes. For Prop Collections, load a scene in Create mode and open Edit Mode. Check the creator’s required game version, extra assets and mods if something still looks wrong.",
+      "resources": [
+        "preset-guide",
+        "issues"
+      ]
+    },
+    {
+      "id": "launch",
+      "group": "Troubleshooting",
+      "question": "The game won’t start, crashes or shows an error. Where can I look?",
+      "answer": "Start with the developer’s Common Issues and Errors document and the notes for your game build. Some advice in that document is specific to older versions. Check what applies before changing game files. If you use mods, check their compatibility with the installed build as well.",
+      "resources": [
+        "issues",
+        "game",
+        "wlmm-help"
+      ]
+    },
+    {
+      "id": "pc",
+      "group": "Troubleshooting",
+      "question": "Can WILMA tell me how well my PC will run Wild Life?",
+      "answer": "Check my PC recognises supported GPU and CPU models, checks dedicated VRAM and system RAM, and gives one suggested starting setup. VRAM limits texture capacity; the GPU renders lighting and effects; physics, characters and scripts also use the CPU. Results vary by scene and game build. You can adjust the settings in the game.",
+      "resources": []
+    },
+    {
+      "id": "learn",
+      "group": "Learning & community",
+      "question": "Where do I learn the sandbox tools?",
+      "answer": "Learn the basics first explains two installation types: whole saved scenes and Prop Collections you add in Edit Mode. It also includes two short offline custom-content videos. Advanced has posing, animation, events, UI, lighting, bone controls and Lua guides.",
+      "resources": [
+        "sandbox-video",
+        "sandbox-guide"
+      ]
+    },
+    {
+      "id": "wlmm",
+      "group": "Learning & community",
+      "question": "What does Lucky’s Wild Life Mod Manager do?",
+      "answer": "WLMM is a companion app for compatible game mods, with its own mod installation and management workflow. Check its website for supported builds and help. WILMA’s content library tools and WLMM’s mod tools can be useful together.",
+      "resources": [
+        "wlmm",
+        "wlmm-help"
+      ]
+    },
+    {
+      "id": "sanctum",
+      "group": "Learning & community",
+      "question": "Where can I find Wild Sanctum and LJQUJD?",
+      "answer": "Wild Sanctum is the community on Discord. LJQUJD is its creator and a Wild Life content creator; the separate Patreon link goes to LJQUJD’s page.",
+      "resources": [
+        "sanctum",
+        "creator"
+      ]
+    },
+    {
+      "id": "save-location",
+      "group": "Troubleshooting",
+      "question": "Where is my SandboxSaveGames folder?",
+      "answer": "Press Win + R, paste %LOCALAPPDATA%\\WildLifeC\\Saved and press Enter. Open SandboxSaveGames inside that Saved folder, then choose it in WILMA. The usual full path is C:\\Users\\<username>\\AppData\\Local\\WildLifeC\\Saved\\SandboxSaveGames. If you moved your saves, use the location shown by Change sandbox save folder in the game.",
+      "resources": []
+    }
+  ]
+}

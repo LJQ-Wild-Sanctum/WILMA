@@ -1,0 +1,9 @@
+//go:build windows
+
+package main
+
+import "golang.org/x/sys/windows"
+
+func defaultDownloadsFolder() (string, error) {
+	return windows.KnownFolderPath(windows.FOLDERID_Downloads, 0)
+}

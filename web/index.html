@@ -1,0 +1,31 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>WILMA | Wild Sanctum</title><link rel="icon" type="image/png" href="/wilma-face.png"><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/tidy.css"></head><body>
+<aside class="sidebar">
+<div class="brand"><div class="brandPortrait"><img src="/wilma-face.png" alt="Wilma" draggable="false"></div><div><b>WILMA</b><span>YOUR LIBRARY ASSISTANT</span></div></div>
+<div class="build">
+  <small data-wilma-version>{{WILMA_VERSION}}</small>
+  <button type="button" id="releaseCheck" hidden>
+    <svg aria-hidden="true" viewBox="0 0 24 24"><path/></svg>
+    <span aria-live="polite">Check for updates</span>
+  </button>
+</div>
+<p id="releaseNote" role="status" hidden></p>
+<nav id="nav"></nav>
+<div class="sideutils" aria-label="Library controls">
+<span id="connection" class="pill">Connect your library</span>
+<div class="utilitybuttons"><button id="help">Help</button><button id="refresh">↻ Refresh</button></div>
+<button id="tutorialToggle" class="wide" aria-pressed="false">Tutorial: off</button>
+<button id="soundToggle" class="wide" aria-pressed="true" title="Mute Wilma’s bell sounds">Bell sounds: on</button>
+<button id="privacyToggle" class="wide" aria-pressed="false">Hide previews</button>
+</div>
+<section id="sidebarShortcuts" class="sidebarShortcuts" aria-label="Community and companion app shortcuts" hidden></section>
+<div class="sidebottom"><button id="settings" class="wide">⚙ Connections & settings</button><button id="exit" class="quiet wide">Close WILMA</button></div>
+</aside>
+<dialog id="releaseDialog" aria-labelledby="releaseTitle" aria-describedby="releaseCopy">
+  <header><img src="/wilma-face.png" alt=""><div><small>WILMA UPDATE</small><h2 id="releaseTitle"></h2></div></header>
+  <p id="releaseCopy">Save your work first. WILMA will check the download and reopen automatically. Your library and settings stay in place.</p>
+  <progress id="releaseProgress" max="100" hidden aria-label="Update download"></progress>
+  <p id="releaseStatus" role="status" hidden></p>
+  <footer><button type="button" id="releaseLater">Later</button><button type="button" id="releaseInstall">Update and restart</button></footer>
+</dialog>
+<main><header hidden><div class="breadcrumbs">WILMA <span>/</span> <b id="crumb">Start here</b></div></header><div id="scanbar" hidden role="status" aria-live="polite"><img src="/wilma-thinking.png" class="scanWilma wilmaMascot" data-wilma-pose="thinking" alt="" aria-hidden="true" draggable="false"><div class="scanCopy"><b id="scanPhase">Wilma is checking your library</b><span id="scanHint">Checking folders and file sizes. You can collect content while I work.</span></div><div class="spinner"></div><b id="progress"></b><button id="cancelScan" title="Stop checking files. Your files and saved media analysis stay unchanged.">Cancel scan</button></div><div id="jobbar" hidden></div><div id="startupRecoveryBar" class="startupRecoveryBar panel" role="status" hidden></div><section class="intro"><div><div class="eyebrow" id="eyebrow">WILD SANCTUM / YOUR LIBRARY</div><h1 id="title">Your library, at a glance</h1><p id="subtitle">See what you have, what takes up space, and where to start.</p></div><div id="pageActions"></div></section><div id="wilmaGuide" class="wilmaGuide"><img src="/wilma-pointing.png" class="wilmaMascot" data-wilma-pose="pointing" alt="" aria-hidden="true" draggable="false"><div><b id="wilmaGuideTitle">A little order. A lot more play.</b><p id="wilmaGuideCopy">Your creations, together in one place.</p></div></div><aside id="wilmaTutorial" class="wilmaTutorial" aria-label="Wilma tutorial" hidden></aside><div id="content"></div><footer hidden><span class="makerCredit"><img src="/sanctum-sigil.png" alt="Wild Sanctum">WILMA · A Wild Sanctum creation <span>Wild Life Management Assistant · Free community tool</span></span><span id="lastscan">Ready when you are</span></footer></main>
+<div id="toast" role="status"></div><dialog id="modal"><div id="modalContent"></div></dialog><script src="/sounds.js"></script><script src="/mascot.js"></script><script src="/tutorial.js"></script><script src="/management.js"></script><script src="/installer.js"></script><script src="/packages.js"></script><script src="/shortcuts.js"></script><script src="/labels.js"></script><script src="/organizer.js"></script><script src="/media-editor.js"></script><script src="/inbox.js"></script><script src="/renamer.js"></script><script src="/file-delete.js"></script><script src="/startup-recovery.js"></script><script src="/media-review.js"></script><script src="/workspace.js"></script><script src="/learning.js"></script><script src="/pc-checkup.js"></script><script src="/start.js"></script><script src="/backups.js"></script><script src="/scene-versions.js"></script><script src="/qol.js"></script><script src="/tidy.js"></script><script src="/sanctum.js"></script><script src="/update.js"></script><script src="/app.js"></script></body></html>
