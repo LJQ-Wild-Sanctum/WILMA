@@ -15,16 +15,16 @@ function workspacePanelState() {
 function rememberLibraryView() {
  if(!isLibraryPage(page))return;
  if(deferredWorkspace?.key===libraryViewKey())return;
- libraryViews.set(libraryViewKey(),{tab,query,folder,sort,filter,projectFilter,chapterFilter,tagFilter,offset,includeSubfolders,
-  selected:[...selected],organisationFilters:structuredClone(organisationFilters),mediaRangeFilters:{...mediaRangeFilters},
+ libraryViews.set(libraryViewKey(),{tab,query,folder,sort,filter,projectFilter,chapterFilter,tagFilter,albumFilter,offset,includeSubfolders,
+  scanAt:state.scan.at,selected:[...selected],organisationFilters:structuredClone(organisationFilters),mediaRangeFilters:{...mediaRangeFilters},
   durationGroupSeconds,scroll:window.scrollY,anchor:selectionAnchor,folderTabs:[...(folderTabs[page]||[])],
   expandedFolders:[...openFolders].filter(key=>key.startsWith(page+':'))});
 }
 function restoreLibraryView(view) {
  if(!view)return;
- ({tab,query,folder,sort,filter,projectFilter,chapterFilter,tagFilter,offset,includeSubfolders}=view);
+ ({tab,query,folder,sort,filter,projectFilter,chapterFilter,tagFilter,albumFilter,offset,includeSubfolders}=view);
  if(folder&&!folderData.get(page)?.has(folder))folder='';
- selected=new Set(view.selected.filter(id=>byId(id)?.kind===page));
+ selected=new Set(view.scanAt===state.scan.at?view.selected.filter(id=>byId(id)?.kind===page):[]);
  organisationFilters=structuredClone(view.organisationFilters);
  mediaRangeFilters={...view.mediaRangeFilters};durationGroupSeconds=view.durationGroupSeconds;selectionAnchor=view.anchor;
  folderTabs[page]=(view.folderTabs||[]).filter(f=>folderData.get(page)?.has(f));
@@ -37,11 +37,12 @@ function restoreDeferredWorkspace(){
  requestAnimationFrame(()=>window.scrollTo(0,view.scroll||0));
 }
 async function switchMediaWorkspace(id) {
+ cutFiles=[];dragIDs=[];selectionAnchor="";pendingTool="";
  rememberLibraryView();
  mediaWorkspaceLoading=(state.mediaLibraries||[]).find(l=>l.id===id)?.path||'';library();
  try{await api('medialibrary',{kind:'select',mediaLibrary:{id}});}catch(error){mediaWorkspaceLoading='';library();throw error;}
  if(page!=='media'){await load();render();return;}
- query='';folder='';filter='all';projectFilter='';chapterFilter='';tagFilter='';sort='order';offset=0;
+ query='';folder='';filter='all';albumFilter=null;projectFilter='';chapterFilter='';tagFilter='';sort='order';offset=0;
  selected.clear();organisationFilters={};mediaRangeFilters=emptyMediaRanges();selectionAnchor='';folderTabs.media=[];
  await load();const view=libraryViews.get(libraryViewKey());
  if(view&&state.scan.running){deferredWorkspace={key:libraryViewKey(),view};render();window.scrollTo(0,0);}
@@ -60,7 +61,20 @@ function remapRememberedFolderViews(change){
  }
 }
 
+// Only carry this breadcrumb through an open chain of library tool dialogs.
+// The context includes the section and its root. A later unrelated dialog
+// must not inherit it, even when it happens to have exactly the same title.
+let currentLibraryTool=null;
+function libraryToolBack(){
+ if(!currentLibraryTool)return null;
+ if(!currentLibraryTool.initial && !$('#modal').open || currentLibraryTool.key!==libraryViewKey()){
+  currentLibraryTool=null;return null
+ }
+ currentLibraryTool.initial=false;
+ return currentLibraryTool
+}
 function libraryToolsDialog() {
+ currentLibraryTool=null;
  const media=page==='media', assets=page==='assets';
  const tool=(id,title,description,disabled=false)=>`<button id="${id}" class="workspaceTool" ${disabled?'disabled':''}><b>${title}</b><span>${description}</span><i aria-hidden="true">→</i></button>`;
  const group=(title,body)=>`<section class="workspaceToolGroup"><h3>${title}</h3><div>${body}</div></section>`;
@@ -71,18 +85,52 @@ function libraryToolsDialog() {
    tool('openSavedVersions','Open saved matches','Reopen your last report without scanning the library again.')+
    tool('rebuildSavedVersions','Rebuild from saved analysis','Compare existing visual samples without decoding videos again.'):''));
  const read=media?group('Read media',tool(state.videoTools?'analyseMedia':'enableVideoTools',state.videoTools?'Read media details & previews':'Enable video tools',
-  state.videoTools?'Read dimensions and duration, with optional previews. Completed work is reused.':'Set up the optional tools for video details, previews and editing.')):
+  state.videoTools?'Read dimensions and duration, with optional previews. Completed work is reused.':'Most clips show a preview automatically. Add support for more formats, analysis and editing.')):
   assets?group('Inspect assets',tool('toolAssetAudit','Check asset links','See which scenes and collections use your custom imports.')+
    tool('toolTextureReview','Texture review','Review large textures and their estimated memory use.')):'';
  const install=['collections','scenes','assets'].includes(page)?group('Add content',tool('libraryInstall','Install content','Open your incoming packages and review an installation.')):'';
  modal('Library tools',`<div class="workspaceToolIntro">${Mascot.image('pointing')}<div><b>${esc(modules.find(m=>m[0]===page)?.[2])}</b><p>Choose a library task. To move, rename, label or edit specific files, select them in the browser.</p></div></div>${organise}${review}${read}${install}`);
- const bind=(id,fn)=>$('#'+id)?.addEventListener('click',fn);
+ const source=page,key=libraryViewKey();
+ const bind=(id,fn)=>$('#'+id)?.addEventListener('click',()=>{
+  const scroll=$('#modal').scrollTop;
+  const origin={key,label:'Back to Library tools',run:()=>{
+   if(key!==libraryViewKey(source)){ $('#modal').close();return }
+   if(page!==source)navigate(source,'browse',true);
+   libraryToolsDialog();
+   $('#modal').scrollTop=scroll;
+   const control=$('#'+id);control?.focus({preventScroll:true})
+  }};
+  currentLibraryTool=origin;
+  fn(origin)
+ });
  bind('organiseWithWilma',()=>organizerDialog());bind('manageLabels',()=>labelCatalogDialog());
  bind('findExactDuplicates',()=>startAnalysis('duplicates'));bind('mediaVersions',()=>mediaAnalysisDialog(true));
  bind('analyseMedia',()=>mediaAnalysisDialog(false));bind('enableVideoTools',videoToolsDialog);
  bind('openSavedVersions',()=>attempt(async()=>mediaVersionsReport(await api('mediasavedreport'))));
  bind('rebuildSavedVersions',()=>startAnalysis('mediacachedversions',[]));
- bind('toolAssetAudit',()=>startAnalysis('audit'));bind('toolTextureReview',textureReview);bind('libraryInstall',openInstaller);
+ bind('toolAssetAudit',origin=>{
+  wsSync();
+  if(wsLinks||state.scan.running||state.scan.cancelled)return wsAudit();
+  $('#modal').close();
+  wsMapNow(false,()=>{
+   if(key===libraryViewKey())currentLibraryTool={...origin,initial:true};
+   wsAudit()
+  })
+ });
+ bind('toolTextureReview',textureReview);
+ bind('libraryInstall',origin=>{
+  currentLibraryTool=null;
+  openInstaller();
+  // Install is a full page rather than another sheet.
+  const link=document.createElement('button');
+  link.id='backToLibraryTools';link.textContent='← '+origin.label;
+  $('#content').before(link);
+  const changes=new MutationObserver(()=>{
+   if(page!=='packages'||libraryViewKey(source)!==key){changes.disconnect();link.remove()}
+  });
+  changes.observe(document.body,{attributes:true,attributeFilter:['data-room']});
+  link.onclick=()=>{changes.disconnect();link.remove();origin.run()}
+ });
 }
 
 function libraryBreadcrumb() {
@@ -94,16 +142,16 @@ function libraryTabsMarkup() {
  return `<div class="foldertabs" aria-label="Open folders"><button data-all-folders class="${!folder?'active':''}">All files</button>${(folderTabs[page]||[]).map(f=>`<span class="foldertab ${folder===f?'active':''}"><button data-folder="${esc(f)}" data-drop-folder="${esc(f)}" title="${esc(f)}">▰ ${esc(folderLabel(f))}</button><button data-close-folder-tab="${esc(f)}" aria-label="Close folder tab ${esc(folderLabel(f))}" title="Close tab">×</button></span>`).join('')}</div>`;
 }
 function libraryHasFilters() {
- return !!(query||filter!=='all'||projectFilter||chapterFilter||tagFilter||Object.values(organisationFilters).some(v=>v.length)||
+ return !!(albumFilter||query||filter!=='all'||projectFilter||chapterFilter||tagFilter||Object.values(organisationFilters).some(v=>v.length)||
   (page==='media'&&Object.values(mediaRangeFilters).some(v=>v!=='')));
 }
 function clearLibraryFilters() {
  cancelDeferredWorkspace();
- clearTimeout(searchTimer);query='';filter='all';projectFilter='';chapterFilter='';tagFilter='';organisationFilters={};
+ clearTimeout(searchTimer);query='';filter='all';albumFilter=null;projectFilter='';chapterFilter='';tagFilter='';organisationFilters={};
  if(page==='media')mediaRangeFilters=emptyMediaRanges();offset=0;library();$('#search')?.focus({preventScroll:true});
 }
 function activeLibraryFiltersMarkup() {
- const chips=[];
+ const chips=albumFilter?[`<span>Album · ${esc(albumFilter.label)}</span>`]:[];
  for(const [key,values] of Object.entries(organisationFilters))for(const value of values)chips.push(`<button class="activeFilter" data-remove-filter="${esc(key)}" data-filter-value="${esc(value)}" aria-label="Remove ${esc(key)} filter: ${esc(value)}">${esc(value)} <span aria-hidden="true">×</span></button>`);
  if(page==='media')for(const [key,value] of Object.entries(mediaRangeFilters))if(value!==''){
   const labels={durationMin:'Duration ≥',durationMax:'Duration ≤',sizeMin:'Size ≥',sizeMax:'Size ≤'};
@@ -140,7 +188,7 @@ function selectionMarkup(items,visible) {
   `<b>${items.length.toLocaleString()} files</b><small class="selectionHint">Shift-click selects a range.</small>`;
  const tools=assets?`<button id="usedBy" ${selected.size===1?'':'disabled'}>Where used?</button>${selected.size===1&&['.wlsave','.zip'].includes(byId([...selected][0])?.ext)?'<button id="packageInspect">Inspect import</button>':''}`:
   `${folders?'<button data-op="move" class="primary">Move to folder</button>':''}<button data-op="rename">Rename</button>${['media','collections','scenes'].includes(page)?'<button id="classifySelection">Label</button>':''}${page==='scenes'&&selected.size>1?'<button id="groupSceneVersions">Group versions</button>':''}${page==='media'&&selected.size===1?'<button id="editMediaSelection">Edit / create</button>':''}<button id="moreTools">More tools</button><button data-op="trash" class="danger">Delete to recovery</button>`;
- return `<div class="selectinfo"><div class="selectionButtons"><button id="selectAll" ${visible.length?'':'disabled'} title="Select all files shown on this page">Select all</button><button id="clearSelection" ${selected.size?'':'disabled'}>Deselect all</button><small>on this page · Ctrl+A also selects the page</small></div>${count}${cutFiles.length&&folders?`<button id="pasteFiles" class="primary">Move ${cutFiles.length} here</button>`:''}</div>${selected.size?`<div class="selectiontools" aria-label="Actions for selected files">${tools}</div>`:''}`;
+ return `<div class="selectinfo"><div class="selectionButtons"><button id="selectAll" ${visible.length?'':'disabled'} title="Select all files shown on this page">Select page</button><button id="clearSelection" ${selected.size?'':'disabled'}>Deselect all</button></div>${count}${cutFiles.length&&folders?`<button id="pasteFiles" class="primary">Move ${cutFiles.length} here</button>`:''}</div>${selected.size?`<div class="selectiontools" aria-label="Actions for selected files">${tools}</div>`:''}`;
 }
 function bindSelectionTools(visible) {
  const selectAll=$('#selectAll');if(!selectAll)return;
@@ -159,7 +207,7 @@ function refreshSelectionUI() {
  if(!$('#results')||!$('#selectionBar'))return;
  const focused=document.activeElement?.id;
  $$('#results [data-select]').forEach(input=>input.checked=selected.has(input.dataset.select));
- $$('#results [data-card]').forEach(el=>{const on=selected.has(el.dataset.card);el.classList.toggle('selected',on);el.setAttribute('aria-checked',String(on));});
+ $$('#results [data-card]').forEach(el=>{const on=selected.has(el.dataset.card);el.classList.toggle('selected',on);});
  $$('#results [data-drag-item]').forEach(el=>el.classList.toggle('selectedrow',selected.has(el.dataset.dragItem)));
  const items=renderedLibraryItems,visible=items.slice(offset,offset+pageSize);
  $('#selectionBar').innerHTML=selectionMarkup(items,visible);$('#selectionBar').classList.toggle('hasSelection',selected.size>0);bindSelectionTools(visible);

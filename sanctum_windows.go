@@ -95,7 +95,7 @@ func repairSanctumRegistration(enabled bool) error {
 		return nil
 	}
 	previous := sanctumRegisteredCommand()
-	if previous != "" && !ownedSanctumCommand(previous) {
+	if previous != "" {
 		return errors.New("Another application owns wilma links. Use Reconnect website links to choose this WILMA")
 	}
 	return registerSanctumProtocol()
@@ -106,7 +106,7 @@ func ownedSanctumCommand(command string) bool {
 }
 
 func unregisterSanctumProtocol() error {
-	if !ownedSanctumCommand(sanctumRegisteredCommand()) {
+	if !sanctumProtocolRegistered() {
 		return nil
 	}
 	for _, suffix := range []string{`\shell\open\command`, `\shell\open`, `\shell`, ""} {

@@ -1,21 +1,13 @@
-# Check the Windows download
+# Verify WILMA 2.0.0
 
-These checks apply to the **1.4.1 Windows x64 release**. They do not identify a future 1.4.2 build.
+Run these commands in PowerShell in the folder containing the download, then in the extracted folder for the executable.
 
-In PowerShell, open the folder containing the downloaded ZIP and run
-
-```powershell
-Get-FileHash -Algorithm SHA256 -LiteralPath '.\WILMA-1.4.1-Windows.zip'
-```
+    Get-FileHash -Algorithm SHA256 .\WILMA-2.0.0-Windows.zip
+    Get-FileHash -Algorithm SHA256 .\WILMA.exe
 
 | File | Expected SHA-256 |
-|---|---|
-| WILMA-1.4.1-Windows.zip | `19269ba18b21ddfb24cf3383c222478870f12422ca55988cc34c43c3a6a37c67` |
-| WILMA.exe | `35bbad768b9ad7c33322f2db66ad61ebbbf30daeba4cd944d4ed45a8b88f2a71` |
-| WebView2Loader.dll | `3426dcc55fdfb8b5e7ac623cf33b4ccf283fbf68a0c5a65bddfdb4d749a8abee` |
+| --- | --- |
+| WILMA-2.0.0-Windows.zip | `2a8c6a2c094939fb4b00ee3e68bb1c83f6230739a252b9d2f9166f0154b34a61` |
+| WILMA.exe | `e31b79f1d763b9f9537e144fdd6bb4533720dba9df305377170546f451660305` |
 
-After extracting the ZIP, you can repeat the command in the extracted folder with the other filenames. Letter case does not matter. If a value differs, check the version and stop before running the file.
-
-The 1.4.1 Windows build and the executable in the packaged 1.4.1 release were compared byte for byte. The other files in the release ZIP include the loader, tutorials, notices and documentation. A matching hash identifies the bytes. It cannot certify the behaviour of the app or any community content.
-
-The updater checks the signed manifest using a public key compiled into WILMA. The website update signature and a Windows publisher certificate are separate. WILMA 1.4.1 has no embedded Authenticode signature. Do not disable Defender or ignore a security alert to complete installation.
+Stop on any mismatch. The hash identifies the bytes. This build has no Windows publisher signature. Keep Windows protections enabled. Only use the complete package from an official source. Older versions can still check their signed release channel.

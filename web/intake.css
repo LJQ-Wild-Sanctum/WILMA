@@ -1,0 +1,149 @@
+/* One working list for both local archives and the optional Downloads folder. */
+.intakeDesk{max-width:1080px;min-width:0;margin-inline:auto}
+.intakeDesk [hidden]{display:none!important}
+.intakeDesk h1{font:600 28px/1.2 Lora,serif;color:var(--ink);margin:0}
+.intakeDesk button .ci,.intakeStatus .ci,.intakeReceipt>.ci,.intakeWarning .ci,#undoInstalledNow .ci{width:18px;height:18px;vertical-align:-4px;flex-shrink:0}
+.intakeLine,.intakeReceipt,.intakeUnder,.intakeStatus,.intakeWarning{display:flex;align-items:center;flex-wrap:wrap;gap:10px;min-width:0}
+.intakeLine input[type=search]{flex:1 1 11rem;width:0;min-width:9rem}
+.intakeLine select{width:auto}
+.intakeDesk .intakeText{border:1px solid transparent;box-shadow:none;background:none;padding:7px 8px;color:var(--muted)}
+.intakeDesk .intakeText:hover{background:#ffffff0b;color:var(--ink)}
+#content .intakeDesk #packageShelfDrop.intakeLanding,.intakeDesk .intakeLanding{display:flex;gap:clamp(22px,3vw,48px);align-items:center;justify-content:center;min-height:clamp(248px,44vh,425px);margin-top:clamp(8px,6vh,60px);padding:clamp(18px,4vw,48px);border:1px dashed #aa6b42;border-radius:12px;background:radial-gradient(ellipse at 20% 85%,#a7481e39,transparent 58%),#301c12}
+.intakeLanding .intakePortrait{width:clamp(100px,17vw,224px);height:auto;max-height:225px;object-fit:contain;filter:drop-shadow(0 10px 12px #10070377)}
+.intakeLanding>div{max-width:415px;min-width:0}
+.intakeLanding p{color:var(--muted);max-width:385px;font-size:16px;line-height:1.55;margin:13px 0 23px}
+.intakeLanding button.primary{font-size:15px;min-height:44px;padding-inline:20px}
+.intakeLanding button .ci{margin-right:5px}
+.intakeUnder{justify-content:space-between;margin-top:8px;font-size:14px;color:var(--muted)}
+.intakeUnder .intakeText{color:var(--gold)}
+#content .intakeDesk #packageShelfDrop.intakeHeadline,.intakeDesk .intakeHeadline{display:flex;margin-bottom:20px}
+.intakeHeadline #installHow{margin-right:auto;min-width:34px;padding:4px}
+.intakeHeadline h1:only-of-type + #changeInboxFolder{margin-left:auto}
+.intakeReceipt{gap:9px;padding:11px 15px;border-left:3px solid #9ed5a3;background:#98d89d12;margin-bottom:16px}
+.intakeReceipt>span{flex:1;overflow-wrap:anywhere;min-width:120px;color:#c5e0bb}
+.intakeReceipt b{color:#f5fff3}
+.intakeReceipt>.ci,.intakeStatus{color:#bfe4b0}
+.intakeReceipt button{font-size:14px}
+.intakeSearch{margin:15px 0}
+#content .intakeDesk .intakeTypes button{border:0;border-bottom:2px solid transparent;border-radius:0;color:var(--muted);background:none;box-shadow:none;font-size:14px}
+#content .intakeDesk .intakeTypes button.active{border-bottom-color:var(--orange);color:var(--orange)}
+.intakeWarning{color:#ffc49c;background:#ff8c4312;padding:10px 13px;border-left:2px solid var(--orange);font-size:14px}
+.intakeActions{margin:10px 0}
+.intakeCount{margin-right:auto;color:var(--muted);font-size:14px}
+.intakeMore{position:relative}
+.intakeDesk summary,.triageDetails summary{color:#ffc28b;font-size:14px;cursor:pointer}
+.intakeMore>summary{padding:9px 7px}
+.intakeExtras{position:absolute;top:100%;right:0;z-index:5;display:grid;min-width:220px;background:#472816;border:1px solid #ac7451;padding:6px;box-shadow:0 10px 36px #080301ab;border-radius:9px}
+.intakeExtras button{text-align:left;color:var(--ink);background:none;box-shadow:none;border:0}
+.intakeExtras button:hover{background:#733e21}
+#content .intakeList.packageGrid{--edge:58px;display:grid;grid-template-columns:1fr;gap:0;border-block:1px solid var(--line);margin:0}
+#content .intakeList[data-density=small]{--edge:38px}
+#content .intakeList[data-density=large]{--edge:86px}
+#content .intakeList .packageCard{display:flex;align-items:center;min-width:0;overflow:visible;padding:0 12px 0 0;background:transparent;border-radius:0;box-shadow:none;border:0;border-left:3px solid transparent}
+.intakeList .packageCard:not(:last-child){border-bottom:1px solid var(--line)!important}
+#content .intakeList .packageCard:hover{background:#502e1b66}
+#content .intakeList .packageCard.selected{background:#ac501f26;border-left-color:var(--orange)}
+#content .intakeList .packageCardSelect{display:grid;place-items:center;width:45px;padding:0;align-self:stretch;border:0}
+#content .intakeList .packageCardSelect input{width:17px;height:17px;cursor:pointer}
+#content .intakeList .packageCardOpen{outline-offset:-2px;border:none;box-shadow:none;background:none;display:flex;align-items:center;gap:14px;flex:1;width:auto;min-width:0;padding:11px 3px;text-align:left}
+.intakeList .packageCardPreview{background:#20130f;border-radius:5px;flex:none;width:var(--edge);height:var(--edge)}
+.intakeList .packageCardPreview img{max-width:100%;max-height:var(--edge)}
+.intakeList .packageMissing small,.privateMode .intakeList .packageCardPreview{display:none}
+.intakeList .packageMissing .sectionicon{width:26px;height:26px}
+.intakeList .packageCardInfo{display:grid;flex:1;min-width:0;gap:4px;padding:0}
+.intakeList .packageCardInfo b{color:var(--ink);font-size:15px;white-space:normal;overflow-wrap:anywhere}
+.intakeList .packageCardInfo small{color:var(--muted);font-size:13px;white-space:normal}
+.intakeList .packageBadge{font-size:13px;max-width:30%;white-space:normal;overflow-wrap:anywhere;text-transform:none;color:#f5bd87;letter-spacing:0}
+.intakeList .packageBadge.installed{color:#c3dfbd}
+.intakeList .packageCard.problem .packageBadge{color:#ffb5a2}
+.intakeList .packageCardOpen>.ci{color:var(--muted)}
+.intakeFoot{margin:12px 0;color:var(--muted);font-size:13px}
+.intakeFoot details{margin-left:auto;text-align:right}
+.intakeFoot details .intakeLine{margin-top:10px}
+.intakeFoot :is(.pageSizeControl,.gridSizeControl){margin:0}
+.intakeEmpty{padding:32px 0;color:var(--muted)}
+.intakeHelp{display:grid;gap:14px;margin:12px 0 20px}
+.intakeHelp li{padding-left:6px}
+.intakeHelp li::marker{font:600 17px Lora,serif;color:var(--orange)}
+.triageSummary{font-size:15px;margin-top:8px;color:#edc0a3}
+.triageSummary b{color:#fff3dd;font-size:20px}
+.triageTools{padding:12px 0}
+.triageTools span{margin-left:auto;color:var(--muted)}
+#installOptionRows{max-height:clamp(170px,calc(92vh - 388px),50vh);border-block:1px solid var(--line)}
+#installOptionRows .triageRow{background:none;border:0;border-radius:0;border-bottom:1px solid var(--line);padding:13px 0;margin:0}
+#installOptionRows .triageRow:last-child{border-bottom:0}
+.triageTitle{display:flex;align-items:center;gap:12px;justify-content:space-between}
+.triageTitle .checklabel{min-width:0;overflow-wrap:anywhere;font-size:16px}
+.triageTitle span{font-size:14px;color:#ffd494;flex-shrink:0}
+[data-result=new] .triageTitle span{color:#beecb1}
+.triageChoice{overflow-wrap:anywhere;color:var(--muted);font-size:14px;margin:7px 0 6px}
+.triageNote{font-size:14px;margin:8px 0;color:#ffceaa;overflow-wrap:anywhere}
+.triageDetails{margin:10px 0 0}
+.triageDetails .installFields{margin-top:10px}
+.triageDetails .installFields label,.triageDetails .installFields select{font-size:14px}
+#installedContentRows button b,#installReviewRows b{font-size:17px}
+#installedContentRows small,#installReviewRows small{font-size:14px}
+#installedContentRows button{padding:12px 14px;gap:5px}
+@media(max-width:920px){.intakeLanding .intakePortrait{width:110px}.intakeLanding h1{font-size:24px}.intakeLanding p{font-size:14px}.intakeLine{gap:6px}.intakeLine button{padding-inline:10px}.intakeList .packageCardInfo b{font-size:14px}}
+@media(max-width:700px){.intakeLanding .intakePortrait{display:none}.intakeDesk .intakeLine{gap:6px}.intakeDesk h1{font-size:22px}.intakeActions .intakeCount{width:100%}.intakeExtras{right:auto;left:0}.intakeList .packageBadge{font-size:12px}.intakeLine .intakeText{padding-inline:4px}}
+#content .intakeDesk details,#modal .triageDetails{background:none;border:0;padding:0;box-shadow:none}
+#modal .triageDetails>summary{padding:5px 0}
+#modal .simplePlan>strong{display:block;color:#ffbe87;font:600 19px/1.5 Lora,serif;overflow-wrap:anywhere}
+#modal .simplePlan>p{margin:8px 0 15px;color:var(--muted)}
+#modal .simplePlan>.intakeLine{margin:12px 0 20px;gap:18px}
+#modal .simplePlan .triageDetails{margin:0}
+#modal .simplePlan .triageDetails[open]{flex-basis:100%}
+#modal .simplePlan .path,#modal #undoInstallPaths .path{color:var(--ink);font-size:14px;line-height:1.55}
+#modal .triageDetails p{overflow-wrap:anywhere}
+/* A page is a selection boundary. Display preferences are independent
+   from the library so a large import never changes the gallery layout. */
+.intakeDisplay{margin:17px 0 7px;column-gap:18px}
+.intakeMode,.intakeSizeLabel,.intakePerPage{display:flex;align-items:center;gap:7px;flex-wrap:wrap;font-size:13px;color:var(--muted)}
+.intakeMode{gap:0;flex-wrap:nowrap}
+.intakePerPage{margin-left:auto}
+#content .intakeDisplay :is(button,input,select){min-height:34px;padding:6px 10px;font-size:13px}
+#content .intakeMode button:first-child{border-radius:6px 0 0 6px}
+#content .intakeMode button:last-child{border-radius:0 6px 6px 0;margin-left:-1px}
+.intakeMode .ci{margin-right:4px}
+#content .intakeDisplay button[aria-pressed=false]{background:transparent;color:var(--ink);border-color:#795038}
+#content .intakeDisplay button[aria-pressed=true]{background:#5a3019;border-color:#ad7045;color:#ffcb8c;position:relative}
+#content .intakeDisplay button:hover{border-color:#ffa354}
+#content .intakeDisplay input{width:82px}
+#content .intakeDisplay #applyIntakePageSize{padding-inline:7px;color:var(--orange)}
+#content .intakeDesk .intakeMore :is(#selectReadyPackages,#clearIncomingSelection):not([hidden]){display:block!important}
+#content .intakeDesk #inboxSearch{flex:1 1 11rem}
+.intakeDesk #intakeListing,.intakeDesk{scroll-margin:calc(var(--top) + 10px)}
+.intakeDesk .intakeLoad{display:block;margin:10px auto}
+.intakeDesk .intakeReading{padding:10px 0;font-size:14px;color:#f9d1a1}
+.intakeDesk .downloadIntro{color:var(--muted);font-size:15px;margin-bottom:5px}
+.intakeDesk .downloadIntro b,.intakeDesk .intakeLanding b{color:var(--ink)}
+.intakeLanding p+p{margin-top:-15px}
+.intakeDesk .intakeFoot{justify-content:flex-end}
+.intakeDesk .intakeFoot span{margin-right:auto}
+#content .intakeCards .packageCard{position:relative;display:flex;flex-direction:column;background:#2c1b13;border-radius:7px;border-color:#69432b;overflow:hidden}
+#content .intakeCards .packageCard:hover{border-color:#b57548}
+#content .intakeCards .packageCard.selected{box-shadow:0 0 0 1px var(--orange);border-color:var(--orange)}
+#content .intakeCards .packageCardSelect{position:absolute;top:7px;left:7px;width:30px;height:30px;place-items:center;display:grid;z-index:3;box-shadow:none;border:0;border-radius:5px;background:#1a110ce0;padding:0}
+#content .intakeCards .packageCardSelect input{width:17px;height:17px;cursor:pointer}
+#content .intakeCards .packageCardOpen{outline-offset:-3px;box-shadow:none;display:flex;align-items:stretch;flex-direction:column;flex:1;border:0;border-radius:0;gap:0;padding:0}
+.intakeCards .packageCardOpen>.ci{display:none}
+.intakeCards .packageCardPreview{aspect-ratio:1.55;width:100%;height:auto;position:relative;text-align:center}
+.intakeCards .packageCardPreview img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.intakeCards .packageMissing{gap:5px;height:auto}
+.intakeCards .packageMissing small{font-size:12px}
+.intakeCards .packageCardInfo{display:grid;gap:4px;padding:11px 12px;min-width:0}
+.intakeCards .packageCardInfo b,.intakeCards .packageCardInfo small{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:15px;line-height:1.36;white-space:normal;overflow-wrap:anywhere}
+.intakeCards .packageCardInfo small{font-size:13px}
+.intakeCards .packageBadge{margin-top:auto;padding:0 12px 12px;font-size:13px;color:var(--gold);letter-spacing:0;text-transform:none;text-align:left}
+.intakeCards .packageBadge.installed{color:#c3dfbd}
+.intakeCards .packageCard.problem .packageBadge{color:#ffb5a2}
+.intakeCards .incomingCard [data-incoming-preview]{margin:0 10px 10px;font-size:13px}
+.intakeDesk .intakeEmpty{grid-column:1/-1}
+@media(max-width:980px){
+ .intakeDisplay{column-gap:10px}
+ #content .intakeDisplay :is(button,input,select){padding-inline:7px}
+ .intakeMode .ci{display:none}
+}
+@media(max-width:820px){
+ .intakePerPage{margin-left:0}
+}

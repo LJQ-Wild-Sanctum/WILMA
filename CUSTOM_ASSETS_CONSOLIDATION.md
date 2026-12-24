@@ -1,3 +1,15 @@
+# Private Test 5
+
+Optimise offers a separate folder merge for matching trees. A merge backs up
+supported JSON saves, updates direct paths, repeats the dependency check and
+moves selected copies to a sibling recovery directory. Keep that directory intact
+for Undo. No hard links are created. No physical space is released by a move.
+The scan cannot rule out external, archived, indirect or undocumented consumers.
+Test only on a backed-up copy of the complete library. Check affected scenes
+in game and undo the latest merge first. A selection of up to 500 copies shares a dependency check. Cached file links are for browsing only.
+
+The following notes describe the historical public build.
+
 # CustomAssets consolidation: design boundary
 
 Different install folders can contain byte-identical meshes/textures while saves

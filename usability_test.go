@@ -317,12 +317,20 @@ func TestDuplicateCleanupRejectsStaleReport(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	if _, e = s.duplicateCleanup([]string{id}, map[string]string{id: hash}); e != nil {
+	keeper := "collections:Collections/Characters/Other.json"
+	if _, e = s.duplicateCleanup([]string{id}, map[string]string{id: hash}, nil); e == nil {
+		t.Fatal("missing keeper accepted")
+	}
+	if e = copyFile(filepath.Join(s.config.Library, "Collections/Characters/Hero.json"), filepath.Join(s.config.Library, "Collections/Characters/Other.json")); e != nil {
+		t.Fatal(e)
+	}
+	s.doScan(s.config)
+	if _, e = s.duplicateCleanup([]string{id}, map[string]string{id: hash}, map[string]string{id: keeper}); e != nil {
 		t.Fatal(e)
 	}
 	put(t, s.config.Library, "Collections/Characters/Hero.json", []byte(`{"edited":true}`))
 	s.doScan(s.config)
-	if _, e = s.duplicateCleanup([]string{id}, map[string]string{id: hash}); e == nil {
+	if _, e = s.duplicateCleanup([]string{id}, map[string]string{id: hash}, map[string]string{id: keeper}); e == nil {
 		t.Fatal("changed save removed from stale duplicate report")
 	}
 }

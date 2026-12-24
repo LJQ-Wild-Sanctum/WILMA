@@ -61,7 +61,7 @@ func validateInstallRecord(p Plan) error {
 func (s *Studio) reserveInstall() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.installBusy || s.scan.Running {
+	if s.installBusy || s.scan.Running || len(s.startupRecovery) > 0 {
 		return errors.New("Finish the current scan or installation first")
 	}
 	s.installBusy = true
@@ -165,6 +165,15 @@ func (s *Studio) commitInstall(ctx context.Context, p Plan, progress func(int, i
 			}
 		}
 	}
+	if e := verifyUnpairedInstall(c); e != nil {
+		return p, e
+	}
+	if e := verifyInstallImpact(ctx, c, progress); e != nil {
+		return p, e
+	}
+	if e := verifyLocalInstallDependencies(ctx, c); e != nil {
+		return p, e
+	}
 	for _, f := range c.ReusedFiles {
 		dest, exists, e := installExisting(c.Root, f.Rel)
 		if e != nil || !exists {
@@ -223,6 +232,9 @@ func (s *Studio) commitInstall(ctx context.Context, p Plan, progress func(int, i
 			if h != f.BeforeHash {
 				return fail(errors.New("Existing file changed while its backup was created"))
 			}
+			if _, e = verifyVersion(f.Backup, f.BeforeHash); e != nil {
+				return fail(e)
+			}
 		}
 		h, _, e := copyInstallFile(ctx, f.Source, f.Temp, func(n int64) error {
 			return progress(i, len(c.Files), fmt.Sprintf("Installing %s · %d / %d bytes", f.Rel, n, f.Size))
@@ -270,7 +282,7 @@ func (s *Studio) commitInstall(ctx context.Context, p Plan, progress func(int, i
 	}
 	for _, f := range c.Files {
 		if f.Hold != "" {
-			removeInstallTemporary(f.Hold, f.BeforeHash)
+			_ = removeWithSurvivor(f.Hold, f.Backup, f.BeforeHash)
 		}
 	}
 	os.RemoveAll(installCheckpointDir(p))
@@ -321,6 +333,28 @@ func rollbackInstall(p Plan) error {
 			kept[strings.ToLower(rel)] = true
 		}
 	}
+	// Fail before changing a single live file if any restore slot conflicts.
+	for i, f := range c.Files {
+		if c.UndoRoot != "" && !kept[strings.ToLower(f.Rel)] {
+			survivor, e := undoInstallCopy(p, f)
+			if e != nil {
+				return e
+			}
+			if _, e = verifyVersion(survivor, f.Hash); e != nil {
+				return e
+			}
+		}
+		if f.BeforeHash == "" || kept[strings.ToLower(f.Rel)] {
+			continue
+		}
+		dest := p.Steps[i].Dest
+		temp := dest + ".wlstudio-restore-" + p.ID
+		if _, er := os.Lstat(temp); !os.IsNotExist(er) {
+			if _, er = verifyVersion(temp, f.BeforeHash); er != nil {
+				return fmt.Errorf("Restore slot occupied · %s. Live files preserved", temp)
+			}
+		}
+	}
 	for i := len(c.Files) - 1; i >= 0; i-- {
 		f := c.Files[i]
 		if kept[strings.ToLower(f.Rel)] {
@@ -343,7 +377,16 @@ func rollbackInstall(p Plan) error {
 				if dh != f.Hash {
 					return fmt.Errorf("Installed file changed; retained: %s", f.Rel)
 				}
-				if e = os.Remove(dest); e != nil {
+				if c.UndoRoot != "" {
+					survivor, er := undoInstallCopy(p, f)
+					if er != nil {
+						return er
+					}
+					e = removeWithSurvivor(dest, survivor, f.Hash)
+				} else {
+					e = os.Remove(dest)
+				}
+				if e != nil {
 					return e
 				}
 			}
@@ -387,28 +430,42 @@ func rollbackInstall(p Plan) error {
 		if er != nil || h != f.BeforeHash {
 			return fmt.Errorf("Original backup unavailable; installed file retained: %s", f.Rel)
 		}
-		if exists {
-			if e = os.Remove(dest); e != nil {
+		// Stage a synced copy first. A failed publish keeps the live file and
+		// backup. A complete stage from an earlier attempt is safe to reuse.
+		temp := dest + ".wlstudio-restore-" + p.ID
+		if _, er = os.Lstat(temp); os.IsNotExist(er) {
+			if _, _, e = copyInstallFile(context.Background(), original, temp, nil); e != nil {
 				return e
 			}
 		}
-		if original == f.Hold {
-			if e = renameDirectoryNoReplace(f.Hold, dest); e != nil {
+		if _, e = verifyVersion(temp, f.BeforeHash); e != nil {
+			return e
+		}
+		if exists {
+			if _, e = verifyVersion(dest, f.Hash); e != nil {
 				return e
 			}
+			if c.UndoRoot != "" {
+				survivor, er := undoInstallCopy(p, f)
+				if er != nil {
+					return er
+				}
+				if _, er = verifyVersion(survivor, f.Hash); er != nil {
+					return er
+				}
+			}
+			e = os.Rename(temp, dest)
 		} else {
-			temp := dest + ".wlstudio-restore-" + p.ID
-			if _, e = os.Lstat(temp); e == nil {
-				return errors.New("Restore temporary path is occupied")
-			}
-			h, _, e = copyInstallFile(context.Background(), original, temp, nil)
-			if e != nil {
-				return e
-			}
-			if h != f.BeforeHash {
-				return errors.New("Backup changed during restore")
-			}
-			if e = renameDirectoryNoReplace(temp, dest); e != nil {
+			e = renameDirectoryNoReplace(temp, dest)
+		}
+		if e != nil {
+			return e
+		}
+		if _, e = verifyVersion(dest, f.BeforeHash); e != nil {
+			return e
+		}
+		if original == f.Hold {
+			if e = removeWithSurvivor(original, dest, f.BeforeHash); e != nil {
 				return e
 			}
 		}

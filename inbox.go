@@ -156,6 +156,9 @@ func (s *Studio) setInboxFolder(path string, recursive bool) error {
 			return e
 		}
 		path = p
+		if e = checkGameOverlap(path, false); e != nil {
+			return e
+		}
 		if e = s.inboxProtected(path, false); e != nil {
 			return e
 		}
@@ -257,11 +260,6 @@ func (s *Studio) inboxList(ctx context.Context, view, kind, query string, offset
 	book := s.inboxBook
 	book.Items = append([]IncomingFile{}, book.Items...)
 	s.inboxMu.Unlock()
-	if view == "downloads" {
-		limit = max(1, limit)
-	} else if limit <= 0 {
-		limit = max(1, len(book.Items))
-	}
 	result := InboxListing{Defaults: book.Defaults, Folder: book.Folder, Recursive: book.Recursive, Items: []IncomingFile{}, Offset: max(0, offset), Limit: limit}
 	all := []IncomingFile{}
 	byPath := map[string]IncomingFile{}
@@ -361,17 +359,26 @@ func (s *Studio) inboxList(ctx context.Context, view, kind, query string, offset
 	}
 	s.inboxMu.Unlock()
 	result.Total = len(all)
-	matched := []IncomingFile{}
+	// Reuse the sorted buffer while filtering large Downloads folders.
+	matched := all[:0]
+	query = strings.ToLower(query)
 	for _, f := range all {
 		if kind != "" && kind != "all" && f.Kind != kind && !(kind == "media" && (f.Kind == "image" || f.Kind == "video")) {
 			continue
 		}
-		if query != "" && !strings.Contains(strings.ToLower(f.Name+" "+f.Path), strings.ToLower(query)) {
+		if query != "" && !strings.Contains(strings.ToLower(f.Name+" "+f.Path), query) {
 			continue
 		}
 		matched = append(matched, f)
 	}
 	result.Matched = len(matched)
+	// The HTTP API maps an explicit limit=all to zero. Downloads are
+	// discovered separately and may outnumber every entry in the local queue.
+	if limit == 0 {
+		result.Limit = max(1, result.Matched)
+	} else {
+		result.Limit = max(1, limit)
+	}
 	start := min(result.Offset, len(matched))
 	result.Items = matched[start : start+min(result.Limit, len(matched)-start)]
 	return result, nil

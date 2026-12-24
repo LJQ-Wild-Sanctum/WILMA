@@ -103,6 +103,9 @@ func (s *Studio) setMediaLibrary(l MediaLibrary, action string) error {
 			if i, e := os.Stat(p); e != nil || !i.IsDir() {
 				return errors.New("Choose an existing media folder")
 			}
+			if e = checkGameOverlap(p, false); e != nil {
+				return e
+			}
 			if pathsOverlap(next.Library, p) || pathsOverlap(p, next.Library) || pathsOverlap(s.dir, p) || pathsOverlap(p, s.dir) {
 				return errors.New("Keep media libraries separate from game content and WILMA's profile")
 			}

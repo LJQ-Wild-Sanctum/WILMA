@@ -38,6 +38,9 @@ func (s *Studio) backgroundTask(kind, message string, timeout time.Duration, wor
 			return nil
 		}
 		r, e := work(ctx, progress)
+		if e != nil {
+			s.refreshStartupRecovery()
+		}
 		if e == nil && (r == nil || r["committed"] != true) {
 			e = ctx.Err()
 		}

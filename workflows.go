@@ -224,58 +224,29 @@ func readSave(root, rel string) (any, error) {
 	return decodeSave(b)
 }
 func runAudit(ctx context.Context, snap snapshot, progress func(int, int, string) error) (map[string]any, error) {
-	issues := []AuditIssue{}
-	consumers := map[string][]string{}
-	checked := 0
 	total := 0
-	for _, it := range snap.items {
-		if it.Kind == "collections" || it.Kind == "scenes" || it.Kind == "poses" {
+	for i := range snap.items {
+		if wsSaveKind(snap.items[i].Kind) {
 			total++
 		}
 	}
-	// Use the already scanned, case-insensitive asset index rather than statting
-	// every dependency. Results explicitly describe the latest scan's scope.
-	found := map[string]bool{}
-	for _, it := range snap.items {
-		if it.Kind == "assets" {
-			found[strings.ToLower(it.Path)] = true
+	job, stop := context.WithCancel(ctx)
+	defer stop()
+	done := 0
+	var progressError error
+	links, err := wsLinkCache(job, snap, func(text string) {
+		if progressError = progress(done, total, text); progressError != nil {
+			stop()
 		}
+		done++
+	}, false)
+	if progressError != nil {
+		return nil, progressError
 	}
-	for _, it := range snap.items {
-		if it.Kind != "collections" && it.Kind != "scenes" && it.Kind != "poses" {
-			continue
-		}
-		if e := progress(checked, total, it.Path); e != nil {
-			return nil, e
-		}
-		checked++
-		issue := AuditIssue{ID: it.ID, Path: it.Path, Missing: []string{}}
-		d, e := readSaveContext(ctx, snap.root, it.Path)
-		if e != nil {
-			issue.Error = e.Error()
-			issues = append(issues, issue)
-			continue
-		}
-		refs := references(d)
-		issue.References = len(refs)
-		for _, r := range refs {
-			if strings.Contains(r, ":") || strings.HasPrefix(r, "/") {
-				continue
-			}
-			if e := ctx.Err(); e != nil {
-				return nil, e
-			}
-			rel := "CustomAssets/" + r
-			key := strings.ToLower(rel)
-			consumers[key] = append(consumers[key], it.ID)
-			if !found[key] {
-				issue.Missing = append(issue.Missing, r)
-			}
-		}
-		if len(issue.Missing) > 0 {
-			issues = append(issues, issue)
-		}
+	if err != nil {
+		return nil, err
 	}
+	issues, consumers, checked := links.Issues, links.consumers, links.Checked
 	unreferenced := []string{}
 	count := 0
 	for _, it := range snap.items {
@@ -284,7 +255,7 @@ func runAudit(ctx context.Context, snap snapshot, progress func(int, int, string
 			unreferenced = append(unreferenced, it.Path)
 		}
 	}
-	report := map[string]any{"checked": checked, "issues": issues, "consumers": consumers, "unreferencedCount": count, "unreferencedPaths": unreferenced, "scope": "Relative direct JSON references against the latest asset index in Prop Collections, Showroom, NewWildLifeMap and flat CustomPoses. Absolute original-source paths, legacy saves, OBJ/MTL links and other secondary references are excluded. No indexed reference does not prove an asset is unused."}
+	report := map[string]any{"checked": checked, "issues": issues, "consumers": consumers, "unreferencedCount": count, "unreferencedPaths": unreferenced, "scope": dependencyScope, "reused": links.Reused}
 	if e := ctx.Err(); e != nil {
 		return nil, e
 	}
@@ -314,12 +285,8 @@ func (s *Studio) usedBy(id string) (map[string]any, error) {
 	}
 	consumers := s.auditCache["consumers"].(map[string][]string)[strings.ToLower(it.Path)]
 	items := []Item{}
-	lookup := map[string]bool{}
-	for _, id := range consumers {
-		lookup[id] = true
-	}
-	for _, x := range s.scan.Items {
-		if lookup[x.ID] {
+	for _, saveID := range consumers {
+		if x, err := s.get(saveID); err == nil {
 			items = append(items, x)
 		}
 	}

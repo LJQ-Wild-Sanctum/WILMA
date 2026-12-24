@@ -18,6 +18,10 @@ func (s *Studio) newScanLocked() *scanRun {
 		s.scanRun.cancel()
 	}
 	ctx, cancel := context.WithCancel(context.Background())
+	// Even a cancelled refresh invalidates approvals. The old index can be
+	// browsed again but no prepared transaction may cross that boundary.
+	s.plans = map[string]Plan{}
+	s.purgePlans = nil
 	run := &scanRun{ctx: ctx, cancel: cancel, started: time.Now()}
 	s.scanRun = run
 	s.scan.Running = true
@@ -68,7 +72,7 @@ func (s *Studio) cancelScan() bool {
 				delete(s.scan.Folders, kind)
 			}
 		}
-		s.scan.At = time.Now().Format(time.RFC3339Nano)
+		s.scan.At = nextScanStamp(s.scan.At, time.Now())
 		s.itemIndex = make(map[string]int, len(items))
 		for i, it := range items {
 			s.itemIndex[it.ID] = i

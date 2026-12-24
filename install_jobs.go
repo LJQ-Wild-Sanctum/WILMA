@@ -38,6 +38,9 @@ func (s *Studio) startInstallJob(kind string, task func(context.Context, func(in
 			return nil
 		}
 		result, e := task(ctx, progress)
+		if e != nil {
+			s.refreshStartupRecovery()
+		}
 		if e == nil && kind != "installcommit" && kind != "installundo" {
 			e = ctx.Err()
 		}
@@ -133,6 +136,7 @@ func (s *Studio) startInstallPrepare(paths []string, uploadID string, storedIDs 
 		if e := os.MkdirAll(dir, 0700); e != nil {
 			return nil, e
 		}
+		candidates := s.installCandidates()
 		for i, source := range sources {
 			if e := ctx.Err(); e != nil {
 				return nil, e
@@ -151,12 +155,19 @@ func (s *Studio) startInstallPrepare(paths []string, uploadID string, storedIDs 
 			} else {
 				if e = applyPackagePreferences(&pkg, source); e == nil {
 					e = s.classifyInstallPackage(ctx, root, &pkg)
+					if e == nil {
+						findInstalledCopies(ctx, root, &pkg, candidates)
+					}
 				}
 				if e != nil {
 					pkg.Error = e.Error()
 				}
 			}
 			session.Packages = append(session.Packages, pkg)
+		}
+		assessment, e := assessInstallBatch(ctx, session)
+		if e != nil {
+			return nil, e
 		}
 		s.mu.Lock()
 		defer s.mu.Unlock()
@@ -174,7 +185,7 @@ func (s *Studio) startInstallPrepare(paths []string, uploadID string, storedIDs 
 			delete(s.uploads, uploadID)
 		}
 		ok = true
-		return map[string]any{"session": session}, nil
+		return map[string]any{"session": session, "assessment": assessment}, nil
 	})
 	if err != nil && locked {
 		s.packageOp.Unlock()
@@ -182,6 +193,9 @@ func (s *Studio) startInstallPrepare(paths []string, uploadID string, storedIDs 
 	return j, err
 }
 func (s *Studio) classifyInstallPackage(ctx context.Context, root string, p *InstallPackage) error {
+	if isWelcomeSample(p) {
+		return errors.New("The old Welcome example contains synthetic files and cannot be installed in Wild Life")
+	}
 	p.New, p.Reused, p.Updated = 0, 0, 0
 	p.Conflicts = []string{}
 	for _, f := range p.Files {
@@ -208,9 +222,10 @@ func (s *Studio) classifyInstallPackage(ctx context.Context, root string, p *Ins
 			p.Reused++
 		} else {
 			p.Updated++
-			if len(p.Conflicts) < 100 {
-				p.Conflicts = append(p.Conflicts, rel)
+			if f.Kind == "assets" {
+				p.AssetConflicts++
 			}
+			p.Conflicts = append(p.Conflicts, rel)
 		}
 	}
 	return nil
@@ -291,13 +306,18 @@ func (s *Studio) buildInstallPlan(ctx context.Context, session *InstallSession, 
 			return p, errors.New("Choose a supported WL content file")
 		}
 		pkg := &copy
-		if choice.Policy != "add" && choice.Policy != "update" {
+		if choice.Policy != "add" && choice.Policy != "update" && choice.Policy != "separate" {
 			return p, errors.New("Choose Install new files or Update with backup")
 		}
 		if e := installFolder(pkg.Kind, pkg.Level, choice.Folder); e != nil {
 			return p, e
 		}
 		pkg.Folder = choice.Folder
+		if choice.Policy == "separate" {
+			if e := separateInstallSave(session.Root, pkg, seen); e != nil {
+				return p, e
+			}
+		}
 		pkg.New, pkg.Reused, pkg.Updated = 0, 0, 0
 		pkg.Conflicts = []string{}
 		pkg.ItemID = itemID(pkg.Kind, choice.Folder+"/"+pkg.SaveName)
@@ -344,7 +364,7 @@ func (s *Studio) buildInstallPlan(ctx context.Context, session *InstallSession, 
 					continue
 				}
 				if choice.Policy != "update" {
-					return p, fmt.Errorf("Different content already exists at %s. Choose Update with backup or skip this WL content file", f.Rel)
+					return p, fmt.Errorf("Different content already exists at %s. Choose Keep both for a save, Update with backup for reviewed replacements, or skip this download", f.Rel)
 				}
 				st, e := os.Stat(dest)
 				if e != nil {
@@ -385,12 +405,41 @@ func (s *Studio) buildInstallPlan(ctx context.Context, session *InstallSession, 
 		pkg.Preview = ""
 		c.Packages = append(c.Packages, *pkg)
 	}
+	if e := resolveInstallDependencies(ctx, c, seen); e != nil {
+		return p, e
+	}
+	for _, f := range c.Files {
+		if f.Kind == "assets" || f.BeforeHash != "" || !strings.EqualFold(filepath.Ext(f.Rel), ".json") {
+			continue
+		}
+		preview := strings.TrimSuffix(f.Rel, filepath.Ext(f.Rel)) + ".png"
+		if _, exists := seen[strings.ToLower(preview)]; !exists {
+			c.Unpaired = append(c.Unpaired, preview)
+		}
+		key := strings.ToLower(session.Root) + "|" + itemID(f.Kind, f.Rel)
+		if _, changes := p.MetaAfter[key]; !changes {
+			if c.UnchangedLabels == nil {
+				c.UnchangedLabels = map[string]Meta{}
+			}
+			s.mu.Lock()
+			c.UnchangedLabels[key] = s.config.Metadata[key]
+			s.mu.Unlock()
+		}
+	}
+	if e := verifyUnpairedInstall(c); e != nil {
+		return p, e
+	}
+	impact, e := installAssetImpact(ctx, c, progress)
+	if e != nil {
+		return p, e
+	}
+	c.UpdateImpact = impact
 	c.LabelChanges = len(p.MetaAfter)
 	return p, nil
 }
 func pathBase(p string) string { return filepath.Base(filepath.FromSlash(p)) }
 func installSummary(c *InstallChange) map[string]any {
-	return map[string]any{"packages": c.Packages, "labelChanges": c.LabelChanges, "added": c.Added, "updated": c.Updated, "reused": c.Reused, "bytes": installChangeBytes(c), "paths": installPreviewPaths(c)}
+	return map[string]any{"packages": c.Packages, "dependencies": c.Dependencies, "updateImpact": c.UpdateImpact, "undoRoot": c.UndoRoot, "labelChanges": c.LabelChanges, "added": c.Added, "updated": c.Updated, "reused": c.Reused, "bytes": installChangeBytes(c), "paths": installPreviewPaths(c)}
 }
 func installChangeBytes(c *InstallChange) int64 {
 	var n int64
@@ -402,9 +451,7 @@ func installChangeBytes(c *InstallChange) int64 {
 func installPreviewPaths(c *InstallChange) []map[string]any {
 	rows := []map[string]any{}
 	for _, f := range c.Files {
-		if len(rows) >= 200 {
-			break
-		}
+
 		rows = append(rows, map[string]any{"path": f.Rel, "bytes": f.Size, "update": f.BeforeHash != ""})
 	}
 	return rows

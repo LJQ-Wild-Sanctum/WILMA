@@ -188,6 +188,7 @@ func (s *Studio) runMediaAnalysisWithOptions(ctx context.Context, snap snapshot,
 				s.mediaCache[entry.path] = entry.details
 				if s.config.Media == snap.media {
 					if i, ok := s.itemIndex[entry.item.ID]; ok && s.scan.Items[i].Size == entry.item.Size {
+						s.displayEdits.Add(1)
 						applyMediaDetails(&s.scan.Items[i], entry.details)
 					}
 				}

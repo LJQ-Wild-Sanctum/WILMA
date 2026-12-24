@@ -333,7 +333,7 @@ func (s *Studio) createFolders(kind, parent string, names []string) ([]string, e
 	}
 	if changed {
 		sort.Strings(s.scan.Folders[kind])
-		s.scan.At = time.Now().Format(time.RFC3339Nano)
+		s.scan.At = nextScanStamp(s.scan.At, time.Now())
 	}
 	return rels, nil
 }
@@ -514,14 +514,7 @@ func (s *Studio) inspectContext(ctx context.Context, id string) (map[string]any,
 	s.mu.Lock()
 	it, e := s.get(id)
 	root := s.root(it.Kind)
-	available := map[string]string{}
-	if it.Ext == ".json" {
-		for _, a := range s.scan.Items {
-			if a.Kind == "assets" {
-				available[strings.ToLower(strings.TrimPrefix(a.Path, "CustomAssets/"))] = a.ID
-			}
-		}
-	}
+	at := s.scan.At
 	s.mu.Unlock()
 	if e != nil {
 		return nil, e
@@ -557,6 +550,10 @@ func (s *Studio) inspectContext(ctx context.Context, id string) (map[string]any,
 	}
 	out["summary"] = counts
 	refs := references(d)
+	available, e := s.resolveSaveLinks(ctx, refs, it.Kind, root, at)
+	if e != nil {
+		return nil, e
+	}
 	missing := []string{}
 	originals := []string{}
 	resolved := []map[string]string{}
@@ -618,14 +615,29 @@ func runInsights(ctx context.Context, snap snapshot, progress func(int, int, str
 	return map[string]any{"checked": checked, "characters": counts["characters"], "props": counts["props"], "poses": counts["poses"], "materials": counts["materials"], "errors": failures}, nil
 }
 
-func (s *Studio) duplicateCleanup(ids []string, hashes map[string]string) (Plan, error) {
+func (s *Studio) duplicateCleanup(ids []string, hashes map[string]string, chosen map[string]string) (Plan, error) {
 	p, e := s.plan("trash", ids, "", "", "")
 	if e != nil {
 		return p, e
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	p.Keepers = map[string]string{}
 	for _, id := range ids {
+		{
+			keep := chosen[id]
+			k, er := s.get(keep)
+			if er != nil || !strings.HasPrefix(id, k.Kind+":") || keep == id {
+				delete(s.plans, p.ID)
+				return Plan{}, errors.New("Choose a keeper from this duplicate group")
+			}
+			path, er := safe(s.root(k.Kind), k.Path)
+			if er != nil {
+				delete(s.plans, p.ID)
+				return Plan{}, er
+			}
+			p.Keepers[hashes[id]] = path
+		}
 		it, e := s.get(id)
 		if e != nil {
 			delete(s.plans, p.ID)
@@ -644,5 +656,10 @@ func (s *Studio) duplicateCleanup(ids []string, hashes map[string]string) (Plan,
 			return Plan{}, errors.New("A duplicate changed since the report. Run the duplicate check again")
 		}
 	}
+	if e := verifyKeepers(p); e != nil {
+		delete(s.plans, p.ID)
+		return Plan{}, e
+	}
+	s.plans[p.ID] = p
 	return p, nil
 }

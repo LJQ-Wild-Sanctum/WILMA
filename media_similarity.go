@@ -184,6 +184,13 @@ func findMediaVersionsWithOptions(ctx context.Context, entries []mediaVersionCan
 	if options.Mode == "metadata" {
 		return findMediaMetadataCandidates(ctx, entries, options.Limit, progress)
 	}
+	// A single-frame index has much denser postings than sampled video.
+	// Keep the full video algorithm for mixed or shifted sequences.
+	if len(entries) >= 4096 && allSingleFrames(entries) {
+		return matchStillImages(ctx, entries, options, progress)
+	}
+	stamps := make([]uint64, len(entries))
+	var pass uint64
 	index := map[versionBucket][]int{}
 	parsed := make([][]mediaFingerprint, len(entries))
 	anchors := map[string]int{}
@@ -255,7 +262,7 @@ func findMediaVersionsWithOptions(ctx context.Context, entries []mediaVersionCan
 				if target < 0 || target >= len(fingerprints) {
 					continue
 				}
-				seen := map[int]bool{}
+				pass++
 				for part := 0; part < 8; part++ {
 					value := uint8(f.hash >> uint(part*8))
 					variants := []uint8{value}
@@ -272,10 +279,10 @@ func findMediaVersionsWithOptions(ctx context.Context, entries []mediaVersionCan
 										return nil, false, e
 									}
 								}
-								if seen[j] || possible[j] {
+								if stamps[j] == pass || possible[j] {
 									continue
 								}
-								seen[j] = true
+								stamps[j] = pass
 								if visualFrameMatch(f, parsed[j][target], threshold, color) {
 									possible[j] = true
 								}

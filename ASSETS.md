@@ -11,3 +11,5 @@ WILMA is maintained by LJQUJD for Wild Sanctum. The project code uses the [MIT l
 | FFmpeg and FFprobe | Optional external tools. The app downloads these on request. Their own terms apply. |
 
 The source contains artwork and links to online learning resources. The Windows ZIP supplies the optional offline tutorial videos separately. Permission to distribute the materials with WILMA does not grant blanket permission to reuse them elsewhere. Contact the appropriate rights holder for unrelated use.
+
+The Library emblem, Sally and Grimfang portraits are Wild Sanctum artwork. Lucky’s WLMM artwork identifies that separate application. Existing artwork and brand rights remain with their owners. See the bundled licence notices for DM Sans, Lora and Lucide.

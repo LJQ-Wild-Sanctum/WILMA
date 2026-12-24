@@ -47,6 +47,12 @@ type InstallFile struct {
 	Phase      string `json:"phase,omitempty"`
 }
 type InstallPackage struct {
+	AlsoInstalled []string `json:"alsoInstalled,omitempty"`
+
+	Refs           []string `json:"-"`
+	AssetConflicts int      `json:"assetConflicts,omitempty"`
+
+	LargeTextures int           `json:"largeTextures,omitempty"`
 	AllowChecksum bool          `json:"allowChecksum,omitempty"`
 	ChecksumError bool          `json:"checksumError,omitempty"`
 	Labels        Meta          `json:"labels,omitempty"`
@@ -87,6 +93,13 @@ type InstallChoice struct {
 	Policy string `json:"policy"`
 }
 type InstallChange struct {
+	UpdateImpact    []string        `json:"updateImpact,omitempty"`
+	Unpaired        []string        `json:"unpaired,omitempty"`
+	UnchangedLabels map[string]Meta `json:"unchangedLabels,omitempty"`
+
+	UndoRoot     string              `json:"undoRoot,omitempty"`
+	Dependencies []InstallDependency `json:"dependencies,omitempty"`
+
 	LabelChanges int              `json:"labelChanges,omitempty"`
 	Root         string           `json:"root"`
 	Stage        string           `json:"stage"`
@@ -123,7 +136,7 @@ func ignoredArchivePath(n string) bool {
 }
 func blockedAsset(n string) bool {
 	switch strings.ToLower(path.Ext(n)) {
-	case ".exe", ".dll", ".bat", ".cmd", ".com", ".ps1", ".msi", ".reg", ".lnk", ".url", ".pak":
+	case ".exe", ".dll", ".bat", ".cmd", ".com", ".ps1", ".msi", ".reg", ".lnk", ".url", ".pak", ".scr", ".cpl", ".vbs", ".vbe", ".hta", ".wsf", ".wsh", ".jse", ".pif", ".msc", ".msix":
 		return true
 	}
 	return false
@@ -422,11 +435,19 @@ func readPackageManifest(ctx context.Context, source PackageSource) (*packageArc
 	// Only a save plus its package's asset tree is accepted. Paths are preserved.
 	packDir := path.Dir(jsonName)
 	if packDir == "." {
-		return a, errors.New("This download needs a folder containing its save and any linked assets.")
+		// A loose save and matching preview have unambiguous destinations. Any
+		// extra file would require guessing how an asset directory should be named.
+		preview := strings.ToLower(strings.TrimSuffix(jsonName, path.Ext(jsonName)) + ".png")
+		for key := range entries {
+			if key != strings.ToLower(jsonName) && key != preview {
+				return a, errors.New("This loose save includes extra files. Ask for the original folder layout with assets beside its save. WILMA cannot safely guess it")
+			}
+		}
+		p.Warnings = append(p.Warnings, "Loose save detected. Only the save and its matching preview, if present, will be installed")
 	}
 	for key := range entries {
 		n := paths[key]
-		if !strings.HasPrefix(n, packDir+"/") {
+		if packDir != "." && !strings.HasPrefix(n, packDir+"/") {
 			return a, errors.New("This download contains files outside the folder holding its save.")
 		}
 		if blockedAsset(n) {
@@ -461,7 +482,7 @@ func inspectInstallPackage(ctx context.Context, source PackageSource, stage stri
 	for i, key := range keys {
 		f := entries[key]
 		n := paths[key]
-		if !strings.HasPrefix(n, packDir+"/") {
+		if packDir != "." && !strings.HasPrefix(n, packDir+"/") {
 			return p, errors.New("This download contains files outside the folder holding its save.")
 		}
 		if blockedAsset(n) {
@@ -494,11 +515,17 @@ func inspectInstallPackage(ctx context.Context, source PackageSource, stage stri
 			p.HasPreview = true
 			p.Preview = dest
 		}
+		if kind == "assets" && imageExt(strings.ToLower(path.Ext(n))) && size >= 128<<10 {
+			if cfg, ok := variantHeader(dest); ok && (cfg.Width >= 4096 || cfg.Height >= 4096) {
+				p.LargeTextures++
+			}
+		}
 		p.Files = append(p.Files, InstallFile{Source: dest, Rel: rel, Kind: kind, Hash: hash, Size: size})
 		p.Bytes += size
 	}
 	p.FilesCount = len(p.Files)
-	for _, ref := range references(data) {
+	p.Refs = references(data)
+	for _, ref := range p.Refs {
 		r := strings.ReplaceAll(ref, "\\", "/")
 		if strings.Contains(r, ":") || strings.HasPrefix(r, "/") {
 			continue

@@ -151,6 +151,7 @@ func (s *Studio) mediaEditorInfo(ctx context.Context, id string) (MediaEditorInf
 		if i, ok := s.itemIndex[id]; ok {
 			s.scan.Items[i].Size = it.Size
 			s.scan.Items[i].Modified = it.Modified
+			s.displayEdits.Add(1)
 			applyMediaDetails(&s.scan.Items[i], d)
 		}
 	}
@@ -301,6 +302,7 @@ func validateMediaEdit(q MediaEditRequest, info MediaEditorInfo, proxy bool) ([]
 	return kept, nil
 }
 func (s *Studio) mediaEditorRoutes(mux *http.ServeMux) {
+	s.videoPosterRoute(mux)
 	mux.HandleFunc("/api/editor-preview", func(w http.ResponseWriter, r *http.Request) {
 		key := r.URL.Query().Get("key")
 		if len(key) != 32 {
@@ -364,7 +366,7 @@ func (s *Studio) removeEditedItems(p Plan) {
 	for i, it := range items {
 		s.itemIndex[it.ID] = i
 	}
-	s.scan.At = time.Now().Format(time.RFC3339Nano)
+	s.scan.At = nextScanStamp(s.scan.At, time.Now())
 
 }
 func (s *Studio) appendEditedItem(it Item) {
@@ -392,7 +394,7 @@ func (s *Studio) appendEditedItem(it Item) {
 			f = ""
 		}
 	}
-	s.scan.At = time.Now().Format(time.RFC3339Nano)
+	s.scan.At = nextScanStamp(s.scan.At, time.Now())
 }
 func editorTime(n float64) string { return strconv.FormatFloat(n, 'f', 6, 64) }
 func editorProgress(base, weight int, done, duration float64) int {

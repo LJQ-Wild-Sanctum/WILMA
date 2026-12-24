@@ -2,6 +2,10 @@
 
 This describes the browser handoff used by WILMA. Server deployment is separate.
 
+## WILMA 2.0
+
+Go to Settings → Preferences to enable links. The active copy registers its own path for the current Windows user. Disable it in Options before moving the folder. Automatic installation is off until selected. The profile lives in `%APPDATA%\WILMA-2`. Old profiles remain separate.
+
 ## Browser handoff
 
 - Game import: `wilma://install/<release-id>`

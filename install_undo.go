@@ -2,17 +2,26 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 )
 
 func (s *Studio) startInstallUndo(id string) (Job, error) {
+	return s.installUndoTask(id, false, "")
+}
+func (s *Studio) installUndoTask(id string, review bool, digest string) (Job, error) {
+	if !validBackupID(id) {
+		return Job{}, errors.New("Invalid install ID")
+	}
+
 	if gameRunning() {
 		return Job{}, errors.New("Close Wild Life before undoing an installation")
 	}
@@ -24,7 +33,7 @@ func (s *Studio) startInstallUndo(id string) (Job, error) {
 	if e = json.Unmarshal(b, &p); e != nil {
 		return Job{}, e
 	}
-	if p.Status != "complete" || p.Install == nil {
+	if p.ID != id || p.Status != "complete" || p.Install == nil || filepath.Dir(p.Install.Stage) != filepath.Join(s.dir, "install-stage") || !validBackupID(filepath.Base(p.Install.Stage)) {
 		return Job{}, errors.New("Choose a completed installation")
 	}
 	s.mu.Lock()
@@ -33,7 +42,11 @@ func (s *Studio) startInstallUndo(id string) (Job, error) {
 	if root != p.Install.Root {
 		return Job{}, errors.New("Reconnect the library used for this installation")
 	}
-	return s.startInstallJob("installundo", func(ctx context.Context, progress func(int, int, string) error) (map[string]any, error) {
+	kind := "installundo"
+	if review {
+		kind = "installundoreview"
+	}
+	return s.startInstallJob(kind, func(ctx context.Context, progress func(int, int, string) error) (map[string]any, error) {
 		if e := s.reserveInstall(); e != nil {
 			return nil, e
 		}
@@ -50,15 +63,34 @@ func (s *Studio) startInstallUndo(id string) (Job, error) {
 		if e := validateInstallRecord(p); e != nil {
 			return nil, e
 		}
+		if e := verifyUnpairedInstall(p.Install); e != nil {
+			return nil, e
+		}
+		impact, e := installAssetImpact(ctx, p.Install, progress)
+		if e != nil {
+			return nil, e
+		}
+		p.Install.UpdateImpact = impact
 		kept, e := findSharedInstallAssets(ctx, p, progress)
 		if e != nil {
 			return nil, e
 		}
 		p.Install.KeptAssets = kept
+		p.Install.UndoRoot = filepath.Join(s.dir, "recovery", "install-undo-"+id)
+		raw, err := json.Marshal(p)
+		if err != nil {
+			return nil, err
+		}
+		fingerprint := fmt.Sprintf("%x", sha256.Sum256(raw))
+		if digest != "" && digest != fingerprint {
+			return nil, errors.New("Files to keep changed. Review installation Undo again")
+		}
 		keep := map[string]bool{}
 		for _, rel := range kept {
 			keep[strings.ToLower(rel)] = true
 		}
+		affected := []map[string]any{}
+		var total int64
 		for i, f := range p.Install.Files {
 			if e := progress(i, len(p.Install.Files), "Checking installed file: "+f.Rel); e != nil {
 				return nil, e
@@ -66,6 +98,8 @@ func (s *Studio) startInstallUndo(id string) (Job, error) {
 			if keep[strings.ToLower(f.Rel)] {
 				continue
 			}
+			affected = append(affected, map[string]any{"path": f.Rel, "bytes": f.Size, "update": f.BeforeHash != ""})
+			total += f.Size
 			dest, exists, e := installExisting(p.Install.Root, f.Rel)
 			if e != nil {
 				return nil, e
@@ -86,6 +120,39 @@ func (s *Studio) startInstallUndo(id string) (Job, error) {
 		}
 		if e = ctx.Err(); e != nil {
 			return nil, e
+		}
+		if review {
+			return map[string]any{"recordID": id, "digest": fingerprint, "paths": affected, "updateImpact": impact, "labels": len(p.MetaAfter), "bytes": total, "keptAssets": kept, "undoRoot": p.Install.UndoRoot}, nil
+		}
+		if e = stageInstallUndo(ctx, p, keep, progress); e != nil {
+			return nil, e
+		}
+		if gameRunning() {
+			return nil, errors.New("Close Wild Life before undoing an installation")
+		}
+		if e = s.verifyInstallLabels(p, true); e != nil {
+			return nil, e
+		}
+		if e = verifyInstallImpact(ctx, p.Install, progress); e != nil {
+			return nil, e
+		}
+		if e = verifyUnpairedInstall(p.Install); e != nil {
+			return nil, e
+		}
+		// Retaining installer bytes can take minutes on large selections. Recheck
+		// late-arriving references before the first destructive action.
+		latest, er := findSharedInstallAssets(ctx, p, progress)
+		if er != nil {
+			return nil, er
+		}
+		if !slices.Equal(latest, kept) {
+			return nil, errors.New("Shared assets changed while making copies. Review Undo again")
+		}
+		if er = ctx.Err(); er != nil {
+			return nil, er
+		}
+		if gameRunning() {
+			return nil, errors.New("Close Wild Life before undoing an installation")
 		}
 		p.Status = "undoing"
 		if e = s.journal(p); e != nil {
@@ -110,7 +177,7 @@ func (s *Studio) startInstallUndo(id string) (Job, error) {
 		if e = s.recordPackageInstallation(p, true); e != nil {
 			warning = "Installation undone, but the package status could not be saved: " + e.Error()
 		}
-		return map[string]any{"recordID": p.ID, "undone": true, "keptAssets": kept, "packageWarning": warning}, nil
+		return map[string]any{"recordID": p.ID, "undone": true, "undoRoot": p.Install.UndoRoot, "keptAssets": kept, "packageWarning": warning}, nil
 	})
 }
 
@@ -138,6 +205,17 @@ func findSharedInstallAssets(ctx context.Context, p Plan, progress func(int, int
 		return []string{}, nil
 	}
 	paths := []string{}
+	// An update can restore an older save that still needs a newly supplied asset.
+	// Check those original bytes, even while the updated save is still live.
+	for _, f := range c.Files {
+		if f.BeforeHash == "" {
+			continue
+		}
+		switch strings.ToLower(filepath.Ext(f.Rel)) {
+		case ".json", ".gltf", ".mtl":
+			paths = append(paths, f.Backup)
+		}
+	}
 	uncertain := false
 	e := filepath.WalkDir(c.Root, func(pth string, d fs.DirEntry, err error) error {
 		if er := ctx.Err(); er != nil {
@@ -151,10 +229,23 @@ func findSharedInstallAssets(ctx context.Context, p Plan, progress func(int, int
 			uncertain = true
 			return nil
 		}
-		if d.IsDir() && strings.HasPrefix(d.Name(), ".wlstudio") {
+		if d.IsDir() && strings.HasPrefix(d.Name(), ".wlstudio") && d.Name() != ".wlstudio-recovery" {
 			return filepath.SkipDir
 		}
 		ext := strings.ToLower(filepath.Ext(pth))
+		if !d.IsDir() {
+			rel, _ := filepath.Rel(c.Root, pth)
+			normalized := strings.ToLower(filepath.ToSlash(rel))
+			if strings.HasPrefix(normalized, "customassets/") && !ownSaves[normalized] {
+				folder, _, _ := strings.Cut(strings.TrimPrefix(normalized, "customassets/"), "/")
+				if _, ok := prefixes[folder+"/"]; ok {
+					prefixes[folder+"/"] = true
+				}
+			}
+		}
+		if !d.IsDir() && (ext == ".zip" || ext == ".wlsave") {
+			uncertain = true
+		}
 		if !d.IsDir() && (ext == ".json" || ext == ".gltf" || ext == ".mtl") {
 			rel, _ := filepath.Rel(c.Root, pth)
 			if !ownSaves[strings.ToLower(filepath.ToSlash(rel))] {
@@ -171,7 +262,7 @@ func findSharedInstallAssets(ctx context.Context, p Plan, progress func(int, int
 			return nil, e
 		}
 		info, e := os.Stat(pth)
-		if e != nil || info.Size() > 128<<20 {
+		if e != nil || !info.Mode().IsRegular() || info.Size() > 128<<20 {
 			uncertain = true
 			continue
 		}

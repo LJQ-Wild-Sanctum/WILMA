@@ -131,28 +131,34 @@ func runWindow(url, dir string) {
 	if quick && !strings.Contains(url, "view=quick") {
 		url += "&view=quick"
 	}
-	width, height := uint(1440), uint(940)
-	if quick {
-		width, height = 540, 860
+	metrics := user32.NewProc("GetSystemMetrics")
+	screenW, _, _ := metrics.Call(0)
+	screenH, _, _ := metrics.Call(1)
+	dpi := uintptr(96)
+	dpiProc := user32.NewProc("GetDpiForSystem")
+	if dpiProc.Find() == nil {
+		if value, _, _ := dpiProc.Call(); value > 0 {
+			dpi = value
+		}
 	}
-	w := webview.NewWithOptions(webview.WebViewOptions{FileMessageOrigin: strings.Split(url, "/?")[0], Debug: false, AutoFocus: true, DataPath: filepath.Join(dir, "webview"), WindowOptions: webview.WindowOptions{Title: "WILMA | Wild Sanctum", Width: width, Height: height, Center: true, IconId: 1}})
+	preferredW, preferredH, minW, minH := desktopSize(uint(screenW), uint(screenH), uint(dpi))
+	width, height := preferredW, preferredH
+	if quick {
+		width, height = min(width, 540), min(height, 860)
+	}
+	w := webview.NewWithOptions(webview.WebViewOptions{FileMessageOrigin: strings.Split(url, "/?")[0], Debug: false, AutoFocus: true, DataPath: filepath.Join(dir, "webview"), WindowOptions: webview.WindowOptions{Title: "WILMA 2.0.0 | Wild Sanctum", Width: width, Height: height, Center: true, IconId: 1}})
 	if w == nil {
 		fatal(errors.New("Microsoft WebView2 Runtime is required. Install it from https://developer.microsoft.com/microsoft-edge/webview2/ and reopen the app."))
 		return
 	}
 	defer w.Destroy()
-	if installedApp() && installedManagedVersion(managedDir()) != wilmaVersion {
-		if e := atomicJSON(filepath.Join(managedDir(), "installed-release.json"), managedInstallReceipt{Version: wilmaVersion}); e != nil {
-			fatal(e)
-			return
-		}
-	}
+	// The private build must never write the managed public receipt.
 	windowHandle.Store(uintptr(w.Window()))
 	defer windowHandle.Store(0)
 	if quick {
 		w.SetSize(460, 620, webview.HintMin)
 	} else {
-		w.SetSize(1024, 700, webview.HintMin)
+		w.SetSize(int(minW), int(minH), webview.HintMin)
 	}
 	w.Bind("closeStudio", func() { w.Terminate() })
 	origin := strings.Split(url, "/?")[0]
@@ -160,8 +166,8 @@ func runWindow(url, dir string) {
 	full := func(id string) {
 		w.Dispatch(func() {
 			quick = false
-			w.SetSize(1024, 700, webview.HintMin)
-			w.SetSize(1440, 940, webview.HintNone)
+			w.SetSize(int(minW), int(minH), webview.HintMin)
+			w.SetSize(int(preferredW), int(preferredH), webview.HintNone)
 			target := origin + "/"
 			if releaseIDPattern.MatchString(id) {
 				target += "#sanctum=" + id

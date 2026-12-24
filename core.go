@@ -17,9 +17,11 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode"
 	"unicode/utf16"
@@ -80,7 +82,14 @@ type Item struct {
 	Thumbnail        string  `json:"thumbnail,omitempty"`
 	Meta             Meta    `json:"meta"`
 }
+type ScanDelta struct {
+	Added     int  `json:"added"`
+	Updated   int  `json:"updated"`
+	Removed   int  `json:"removed"`
+	MediaOnly bool `json:"mediaOnly"`
+}
 type Scan struct {
+	Delta        *ScanDelta          `json:"delta,omitempty"`
 	Phase        string              `json:"phase"`
 	ElapsedMS    int64               `json:"elapsedMs"`
 	CachedImages int                 `json:"cachedImages"`
@@ -109,6 +118,9 @@ type Step struct {
 	DestRoot       string `json:"destRoot"`
 }
 type Plan struct {
+	ZIPSurvivors     []string           `json:"zipSurvivors,omitempty"`
+	ZIPKept          []Step             `json:"zipKept,omitempty"`
+	Keepers          map[string]string  `json:"keepers,omitempty"`
 	Versioned        bool               `json:"versioned,omitempty"`
 	PurgeInterrupted bool               `json:"purgeInterrupted,omitempty"`
 	RestoredDeletion *RestoredDeletion  `json:"restoredDeletion,omitempty"`
@@ -135,10 +147,14 @@ type Plan struct {
 	Install          *InstallChange     `json:"install,omitempty"`
 }
 type Studio struct {
+	displayAt         string
+	displayOrigin     string
+	displayEdits      atomic.Uint64
 	updates           updateGuard
 	sanctum           *Sanctum
 	uiSettings        UISettings
 	startupRecovery   []StartupRecovery
+	profileFaults     []StartupRecovery
 	mediaReportsMu    sync.Mutex
 	inboxMu           sync.Mutex
 	inboxBook         InboxBook
@@ -186,8 +202,13 @@ func newStudio(dir string, deferDeletionRecovery ...bool) (*Studio, error) {
 	b, e := os.ReadFile(filepath.Join(dir, "settings.json"))
 	if e == nil {
 		if e = json.Unmarshal(b, &s.config); e != nil {
-			return nil, e
+			s.config = Config{Metadata: map[string]Meta{}, Covers: map[string]string{}}
+			s.profileProblem("settings.json", e)
+			return s, nil
 		}
+	} else if !os.IsNotExist(e) {
+		s.profileProblem("settings.json", e)
+		return s, nil
 	}
 	if s.config.Metadata == nil {
 		s.config.Metadata = map[string]Meta{}
@@ -197,41 +218,65 @@ func newStudio(dir string, deferDeletionRecovery ...bool) (*Studio, error) {
 		s.config.Covers = map[string]string{}
 	}
 	if e = s.loadPackageBook(); e != nil {
-		return nil, e
+		s.profileProblem("package catalogue", e)
+		return s, nil
 	}
 	if e = s.loadInbox(); e != nil {
-		return nil, e
+		s.profileProblem("inbox.json", e)
+		return s, nil
 	}
 	if e = s.recoverInterrupted(deferDeletionRecovery...); e != nil {
 		return nil, e
 	}
+	s.refreshStartupRecovery()
 	s.loadImageCache()
 	s.loadMediaCache()
-	s.migrateMediaLibraries()
-	s.cleanupEditorStages()
+	if len(s.startupRecovery) == 0 {
+		s.migrateMediaLibraries()
+		s.cleanupEditorStages()
+		s.expirePreviews()
+	}
 	return s, nil
 }
 func atomicJSON(path string, v any) error {
-	b, e := json.MarshalIndent(v, "", "  ")
+	return atomicRecord(path, v, true)
+}
+func atomicRecord(path string, v any, pretty bool) error {
+	var b []byte
+	var e error
+	if pretty {
+		b, e = json.MarshalIndent(v, "", "  ")
+	} else {
+		b, e = json.Marshal(v)
+	}
 	if e != nil {
 		return e
 	}
-	tmp := path + ".tmp"
-	f, e := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0600)
+	if _, er := os.Lstat(path + ".tmp"); !os.IsNotExist(er) {
+		return fmt.Errorf("Previous temporary record exists. Preserve it for inspection · %s.tmp", path)
+	}
+	f, e := os.CreateTemp(filepath.Dir(path), ".wilma-journal-*.tmp")
 	if e != nil {
 		return e
 	}
+	tmp := f.Name()
+	defer os.Remove(tmp)
 	_, e = f.Write(b)
 	if e == nil {
 		e = f.Sync()
 	}
-	f.Close()
+	if ce := f.Close(); e == nil {
+		e = ce
+	}
 	if e != nil {
 		return e
 	}
 	return os.Rename(tmp, path)
 }
-func (s *Studio) save() error { return atomicJSON(filepath.Join(s.dir, "settings.json"), s.config) }
+func (s *Studio) save() error {
+	s.displayEdits.Add(1)
+	return atomicJSON(filepath.Join(s.dir, "settings.json"), s.config)
+}
 func fileHash(path string) (string, error) {
 	f, e := os.Open(path)
 	if e != nil {
@@ -352,6 +397,7 @@ func pair(root, rel string) string {
 func (s *Studio) startScan() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+
 	if s.installBusy {
 		return errors.New("Finish the installation first")
 	}
@@ -360,6 +406,15 @@ func (s *Studio) startScan() error {
 	}
 	s.beginScanLocked(s.config, false)
 	return nil
+}
+
+// Reviews use the scan timestamp as a generation. Two scans can finish
+// in the same Windows clock tick, or the system clock can move back.
+func nextScanStamp(last string, now time.Time) string {
+	if prev, err := time.Parse(time.RFC3339Nano, last); err == nil && !now.After(prev) {
+		now = prev.Add(time.Nanosecond)
+	}
+	return now.Format(time.RFC3339Nano)
 }
 func (s *Studio) doScan(cfg Config) { s.doScanMode(cfg, false) }
 func (s *Studio) doScanMode(cfg Config, mediaOnly bool) {
@@ -377,14 +432,24 @@ func (s *Studio) scanFiles(cfg Config, mediaOnly bool, run *scanRun) {
 		return
 	}
 	previousImages := s.imageCache
+	// Allocate once on a refresh or warm launch. The hint is purely a
+	// capacity bound and cannot prevent discovery of new files.
+	hint := min(max(len(s.scan.Items), len(previousImages)*2), 200000)
+	if s.scanLibrary != cfg.Library || s.scan.At == "" || s.scan.Cancelled {
+		mediaOnly = false
+	}
 	s.mu.Unlock()
-	nextImages := map[string]ImageDimensions{}
+	nextImages := make(map[string]ImageDimensions, len(previousImages))
 	if mediaOnly {
 		for k, v := range previousImages {
+			// Drop prior media roots from the display cache.
+			if cfg.Library == "" || !strings.HasPrefix(k, filepath.Join(cfg.Library, "CustomAssets")+string(os.PathSeparator)) {
+				continue
+			}
 			nextImages[k] = v
 		}
 	}
-	out := Scan{Items: []Item{}, Counts: map[string]int{}, Bytes: map[string]int64{}, Folders: map[string][]string{}, Warnings: []string{}, At: time.Now().Format(time.RFC3339Nano)}
+	out := Scan{Items: make([]Item, 0, hint), Counts: map[string]int{}, Bytes: map[string]int64{}, Folders: map[string][]string{}, Warnings: []string{}, At: time.Now().Format(time.RFC3339Nano)}
 	roots := []struct{ kind, root, sub string }{{"collections", cfg.Library, "Collections"}, {"scenes", cfg.Library, "MySaves/Showroom"}, {"scenes", cfg.Library, "MySaves/NewWildLifeMap"}, {"scenes", cfg.Library, "MySaves/OldWildLifeMap"}, {"scenes", cfg.Library, "MySaves/FisherVillage"}, {"poses", cfg.Library, "CustomPoses"}, {"assets", cfg.Library, "CustomAssets"}, {"media", cfg.Media, ""}}
 	if mediaOnly {
 		s.mu.Lock()
@@ -483,6 +548,9 @@ func (s *Studio) scanFiles(cfg Config, mediaOnly bool, run *scanRun) {
 			}
 			info, er := d.Info()
 			if er != nil || !info.Mode().IsRegular() {
+				if len(out.Warnings) < 100 {
+					out.Warnings = append(out.Warnings, "Could not verify a regular file: "+p)
+				}
 				return nil
 			}
 			out.Bytes[r.kind] += info.Size()
@@ -562,7 +630,19 @@ func (s *Studio) scanFiles(cfg Config, mediaOnly bool, run *scanRun) {
 	cacheStage := filepath.Join(s.dir, ".image-index-scan-"+uid()+".json")
 	defer os.Remove(cacheStage)
 	defer os.Remove(cacheStage + ".tmp")
-	cacheErr := atomicJSON(cacheStage, nextImages)
+	var cacheErr error
+	writeCache := len(previousImages) != len(nextImages) || out.ReadImages != 0
+	if !writeCache {
+		for k, v := range nextImages {
+			if prev, ok := previousImages[k]; !ok || prev != v {
+				writeCache = true
+				break
+			}
+		}
+	}
+	if writeCache {
+		cacheErr = atomicRecord(cacheStage, nextImages, false)
+	}
 	if cacheErr != nil {
 		if len(out.Warnings) < 100 {
 			out.Warnings = append(out.Warnings, "Image cache could not be saved; the next scan will read image headers again")
@@ -577,7 +657,7 @@ func (s *Studio) scanFiles(cfg Config, mediaOnly bool, run *scanRun) {
 		s.mu.Unlock()
 		return
 	}
-	if cacheErr == nil {
+	if writeCache && cacheErr == nil {
 		if err := os.Rename(cacheStage, filepath.Join(s.dir, "image-index-cache.json")); err != nil && len(out.Warnings) < 100 {
 			out.Warnings = append(out.Warnings, "Image cache could not be saved; the next scan will read image headers again")
 		}
@@ -592,20 +672,59 @@ func (s *Studio) scanFiles(cfg Config, mediaOnly bool, run *scanRun) {
 		out.Items[i].Thumbnail = out.Items[i].Meta.Thumbnail
 	}
 	s.imageCache = nextImages
+	// The transaction generation always advances. Reuse an existing WebView
+	// index only when ALL display fields, folder lists and roots still match.
+	out.At = nextScanStamp(s.scan.At, time.Now())
+	s.reconcileDisplay(&out, cfg, mediaOnly)
 	s.scan = out
 	s.scanLibrary, s.scanMedia = cfg.Library, cfg.Media
 	s.scanRun = nil
-	s.itemIndex = make(map[string]int, len(out.Items))
-	for i, it := range out.Items {
-		s.itemIndex[it.ID] = i
+	if s.displayOrigin == out.At || s.itemIndex == nil {
+		s.itemIndex = make(map[string]int, len(out.Items))
+		for i := range out.Items {
+			s.itemIndex[out.Items[i].ID] = i
+		}
 	}
 	s.mu.Unlock()
+}
+func (s *Studio) reconcileDisplay(out *Scan, cfg Config, mediaOnly bool) {
+	prev := s.scan
+	oldOrigin := s.displayOrigin
+	if s.displayAt != prev.At || oldOrigin == "" {
+		oldOrigin = prev.At
+	}
+	s.displayAt = out.At
+	s.displayOrigin = out.At
+	if prev.At == "" || s.scanLibrary != cfg.Library || s.scanMedia != cfg.Media || prev.Cancelled || len(out.Warnings) > 0 || len(prev.Warnings) > 0 {
+		return
+	}
+	delta := &ScanDelta{MediaOnly: mediaOnly}
+	for i := range out.Items {
+		it := &out.Items[i]
+		j, ok := s.itemIndex[it.ID]
+		if !ok || j >= len(prev.Items) || prev.Items[j].ID != it.ID {
+			delta.Added++
+			continue
+		}
+		if prev.Items[j] != *it {
+			delta.Updated++
+		}
+	}
+	delta.Removed = max(0, len(prev.Items)+delta.Added-len(out.Items))
+	out.Delta = delta
+	if delta.Added+delta.Updated+delta.Removed == 0 && reflect.DeepEqual(prev.Folders, out.Folders) {
+		out.Items = prev.Items
+		s.displayOrigin = oldOrigin
+	}
 }
 func (s *Studio) connect(kind, path string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.scan.Running || s.installBusy {
 		return errors.New("Wait until the current scan or file operation finishes")
+	}
+	if strings.TrimSpace(path) == "" {
+		return errors.New("Choose a folder first")
 	}
 	p, e := filepath.Abs(strings.TrimSpace(path))
 	if e != nil {
@@ -614,6 +733,13 @@ func (s *Studio) connect(kind, path string) error {
 	i, e := os.Stat(p)
 	if e != nil || !i.IsDir() {
 		return errors.New("Choose an existing folder")
+	}
+	canonical, er := canonicalFolder(p)
+	if er != nil || !strings.EqualFold(canonical, p) {
+		return errors.New("Choose the original folder directly, without a junction or link")
+	}
+	if er = checkGameOverlap(canonical, kind == "library"); er != nil {
+		return er
 	}
 	if kind == "library" {
 		found := false
@@ -1031,11 +1157,14 @@ func (s *Studio) journal(p Plan) error {
 	if e := os.MkdirAll(dir, 0700); e != nil {
 		return e
 	}
-	return atomicJSON(filepath.Join(dir, p.ID+".json"), p)
+	return atomicRecord(filepath.Join(dir, p.ID+".json"), p, false)
 }
 func (s *Studio) commit(id string) (Plan, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if len(s.startupRecovery) > 0 {
+		return Plan{}, errors.New("Resolve interrupted operations in Recovery first")
+	}
 	if s.installBusy {
 		return Plan{}, errors.New("Finish the installation first")
 	}
@@ -1055,6 +1184,34 @@ func (s *Studio) commit(id string) (Plan, error) {
 	delete(s.plans, id)
 	if s.scan.Running {
 		return p, errors.New("Scan in progress")
+	}
+	if e := verifyKeepers(p); e != nil {
+		return p, e
+	}
+	if e := s.connectedPlan(p); e != nil {
+		return p, e
+	}
+	if p.Action != "import" {
+		for k, v := range p.MetaBefore {
+			if s.config.Metadata[k] != v {
+				return p, errors.New("Labels changed after review. Make a fresh preview to preserve your latest edits")
+			}
+		}
+		for k, v := range p.MetaAfter {
+			if before, source := p.MetaBefore[k]; source && before == s.config.Metadata[k] {
+				continue
+			}
+			if existing, ok := s.config.Metadata[k]; ok && existing != (Meta{}) && existing != v {
+				return p, errors.New("Destination labels already exist. No files have been changed")
+			}
+		}
+	}
+	if p.Action == "import" {
+		for k := range p.MetaAfter {
+			if s.config.Metadata[k] != p.MetaBefore[k] {
+				return p, errors.New("Labels changed after backup review. Prepare the restore again")
+			}
+		}
 	}
 	if p.FolderMove != nil {
 		return s.commitFolderRename(p)
@@ -1090,6 +1247,9 @@ func (s *Studio) commit(id string) (Plan, error) {
 		if e := copyFile(st.Source, st.Dest); e != nil {
 			return fail(e)
 		}
+		if e := setStepTime(st.Dest, st); e != nil {
+			return fail(e)
+		}
 		h, e := fileHash(st.Dest)
 		if e != nil || h != st.Hash {
 			return fail(errors.New("Copy verification failed"))
@@ -1101,7 +1261,12 @@ func (s *Studio) commit(id string) (Plan, error) {
 			if e != nil || h != st.Hash {
 				return fail(errors.New("Source changed during the operation; originals and recovery copies are retained"))
 			}
-			if e := os.Remove(st.Source); e != nil {
+			if keep, ok := p.Keepers[st.Hash]; ok {
+				if _, e := verifyVersion(keep, st.Hash); e != nil {
+					return fail(e)
+				}
+			}
+			if e := removeWithSurvivor(st.Source, st.Dest, st.Hash); e != nil {
 				return fail(e)
 			}
 		}
@@ -1130,7 +1295,7 @@ func (s *Studio) commit(id string) (Plan, error) {
 	}
 	if p.Action == "import" {
 		for _, st := range p.Steps {
-			os.Remove(st.Source)
+			_ = removeWithSurvivor(st.Source, st.Dest, st.Hash)
 		}
 	}
 	if p.Action == "move" {
@@ -1206,7 +1371,7 @@ func (s *Studio) updateMovedItems(p Plan) {
 	for i, it := range s.scan.Items {
 		s.itemIndex[it.ID] = i
 	}
-	s.scan.At = time.Now().Format(time.RFC3339Nano)
+	s.scan.At = nextScanStamp(s.scan.At, time.Now())
 }
 func rollbackFiles(p Plan) error {
 	if p.Deletion != nil {
@@ -1224,37 +1389,7 @@ func rollbackFiles(p Plan) error {
 	if p.FolderMove != nil {
 		return rollbackFolderRename(p)
 	}
-	for _, st := range p.Steps {
-		if e := checkStep(st); e != nil {
-			return e
-		}
-		if _, e := os.Stat(st.Dest); os.IsNotExist(e) {
-			continue
-		}
-		dh, e := fileHash(st.Dest)
-		if e != nil {
-			return e
-		}
-		if dh != st.Hash {
-			return fmt.Errorf("Recovery copy changed: %s", st.Dest)
-		}
-		if p.Action != "duplicate" && p.Action != "import" {
-			if _, e := os.Stat(st.Source); os.IsNotExist(e) {
-				if e = copyFile(st.Dest, st.Source); e != nil {
-					return e
-				}
-			} else {
-				sh, e := fileHash(st.Source)
-				if e != nil || sh != st.Hash {
-					return errors.New("Original changed; both copies retained")
-				}
-			}
-		}
-		if e = os.Remove(st.Dest); e != nil {
-			return e
-		}
-	}
-	return nil
+	return restoreFiles(p)
 }
 func (s *Studio) recoverInterrupted(deferDeletionRecovery ...bool) error {
 	deferred := len(deferDeletionRecovery) > 0 && deferDeletionRecovery[0]
@@ -1276,7 +1411,7 @@ func (s *Studio) recoverInterrupted(deferDeletionRecovery ...bool) error {
 			}
 			return e
 		}
-		if deferred && pendingDeletionRecovery(p) {
+		if deferred && pendingChange(p) {
 			s.startupRecovery = append(s.startupRecovery, startupRecoveryRow(p))
 			continue
 		}
@@ -1338,6 +1473,9 @@ func (s *Studio) history() []Plan {
 	return out
 }
 func (s *Studio) undo(id string) error {
+	return s.undoWithZIPReview(id, "")
+}
+func (s *Studio) undoWithZIPReview(id, digest string) error {
 	s.mu.Lock()
 	cacheDirty := false
 	var reportMove *Plan
@@ -1350,6 +1488,9 @@ func (s *Studio) undo(id string) error {
 			_ = s.remapMediaVersionReport(*reportMove)
 		}
 	}()
+	if len(s.startupRecovery) > 0 {
+		return errors.New("Review interrupted operations first")
+	}
 	if s.installBusy {
 		return errors.New("Finish the installation first")
 	}
@@ -1364,8 +1505,19 @@ func (s *Studio) undo(id string) error {
 	if e = json.Unmarshal(b, &p); e != nil {
 		return e
 	}
-	if p.Status != "complete" {
+	if !validBackupID(id) || p.ID != id || p.Status != "complete" {
 		return errors.New("This operation cannot be undone")
+	}
+	if digest != "" {
+		review, err := s.selectZIPUndo(p)
+		if err != nil {
+			return err
+		}
+		if review.Digest != digest {
+			return errors.New("Restore record changed. Review the files again")
+		}
+		p = review.Plan
+		p.ZIPSurvivors = review.Survivors
 	}
 	if p.Install != nil {
 		return errors.New("Use Undo installation to preserve shared assets")
@@ -1376,7 +1528,31 @@ func (s *Studio) undo(id string) error {
 	if p.FolderMove != nil {
 		return s.undoFolderRename(p)
 	}
-	if p.Organized || p.MediaEdit || p.Versioned {
+	if e = s.connectedPlan(p); e != nil {
+		return e
+	}
+	if p.Action == "duplicate" && !p.MediaEdit {
+		if e = preflightRollback(p); e != nil {
+			return e
+		}
+	}
+	if p.Action == "import" {
+		for _, st := range p.Steps {
+			if strings.HasPrefix(strings.ToLower(filepath.ToSlash(mustRelative(st.DestRoot, st.Dest))), "customassets/") {
+				return errors.New("ZIP Undo paused. Restored assets may be shared by other saves. All restored files were kept")
+			}
+		}
+	}
+	if p.Action != "duplicate" && p.Action != "import" {
+		for key, prior := range p.MetaBefore {
+			if current, present := s.config.Metadata[key]; present && current != prior {
+				if after, shared := p.MetaAfter[key]; !shared || after != current {
+					return errors.New("The original location now has different notes or labels. Both versions were kept")
+				}
+			}
+		}
+	}
+	if p.Action != "trash" {
 		for k, v := range p.MetaAfter {
 			if s.config.Metadata[k] != v {
 				return errors.New("Labels changed since this operation. Restore them before undoing this change")
@@ -1494,7 +1670,7 @@ func references(d any) []string {
 		case string:
 			p := strings.ReplaceAll(v, "\\", "/")
 			ext := strings.ToLower(filepath.Ext(p))
-			if ext == ".obj" || ext == ".fbx" || ext == ".mtl" || imageExt(ext) || ext == ".dds" || ext == ".tga" {
+			if supportedDependencyExt(ext) {
 				if !strings.Contains(p, ":") && !strings.HasPrefix(p, "/") {
 					if strings.HasPrefix(strings.ToLower(p), "customassets/") {
 						p = p[len("CustomAssets/"):]
@@ -1576,10 +1752,11 @@ func (s *Studio) export(ids []string, assets bool) (string, error) {
 		return "", e
 	}
 	dst := filepath.Join(dstDir, "WILMA-backup-"+time.Now().Format("20060102-150405")+"-"+uid()[:6]+".zip")
-	f, e := os.Create(dst)
+	f, e := os.CreateTemp(dstDir, ".wilma-*.partial")
 	if e != nil {
 		return "", e
 	}
+	defer func() { f.Close(); os.Remove(f.Name()) }()
 	z := zip.NewWriter(f)
 	files := map[string]string{}
 	missing := []string{}
@@ -1589,7 +1766,6 @@ func (s *Studio) export(ids []string, assets bool) (string, error) {
 		if e != nil {
 			z.Close()
 			f.Close()
-			os.Remove(dst)
 			return "", e
 		}
 		root := s.root(it.Kind)
@@ -1669,14 +1845,32 @@ func (s *Studio) export(ids []string, assets bool) (string, error) {
 		return json.NewEncoder(w).Encode(map[string]any{"format": "WLContentStudio-1", "metadata": metas, "missingDependencies": missing, "dependencyNote": "JSON references only; OBJ/MTL and other secondary dependencies may need additional files. This package is a backup, not a guaranteed self-contained import."})
 	}()
 	ce := z.Close()
-	f.Close()
 	if err != nil {
-		os.Remove(dst)
 		return "", err
 	}
 	if ce != nil {
-		os.Remove(dst)
 		return "", ce
+	}
+	if e = f.Sync(); e != nil {
+		return "", e
+	}
+	if e = f.Close(); e != nil {
+		return "", e
+	}
+	archive, e := zip.OpenReader(f.Name())
+	if e != nil {
+		return "", e
+	}
+	e = checkArchive(archive.File, true)
+	ce = archive.Close()
+	if e != nil {
+		return "", e
+	}
+	if ce != nil {
+		return "", ce
+	}
+	if e = renameDirectoryNoReplace(f.Name(), dst); e != nil {
+		return "", e
 	}
 	return dst, nil
 }

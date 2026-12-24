@@ -4,15 +4,22 @@ function startupRecoveryUI(){
  const bar=$('#startupRecoveryBar'),rows=state.startupRecovery||[];
  if(!bar)return;bar.hidden=!rows.length;
  if(!rows.length)return;
- bar.innerHTML=`<div><b>An interrupted deletion needs attention</b><p>WILMA is open. Recovery is paused until you choose to restore the remaining files.</p></div><button id="showStartupRecovery" class="primary">Open recovery</button>`;
+ bar.innerHTML=`<div><b>File changes paused</b><p>Open Recovery to inspect the affected paths. Browse without changing files.</p></div><button id="showStartupRecovery" class="primary">Open recovery</button>`;
  $('#showStartupRecovery').onclick=startupRecoveryDialog;
 }
 function startupRecoveryDialog(){
  const rows=state.startupRecovery||[];if(!rows.length)return;
- modal('WILMA opened in recovery mode',`<div class="notice">An earlier deletion stopped before it finished. This version opens the window first. No further files will be deleted during recovery.</div><p class="spaced">Restore remaining files checks the originals and restores missing files from complete recovery copies. Large files can take time to verify; progress shows the current file and MB checked. You can pause and continue later.</p><div class="tablewrap spaced"><table><thead><tr><th>Interrupted operation</th><th>Recorded files</th><th>Recorded size</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${esc(r.status||'Record needs review')}</td><td>${r.files||0}</td><td>${bytes(r.bytes)}</td></tr>${r.error?'<tr><td colspan="3" class="smallnote">'+esc(r.error)+'</td></tr>':''}`).join('')}</tbody></table></div><p class="smallnote spaced">Your saved labels and analysis remain in your existing profile. Recovery copies are kept for a separate review. Files already permanently deleted before recovery cannot be restored. File management is paused until recovery is resolved.</p><div class="formactions"><button id="openStartupCopies">Open recovery folder</button><button id="browseStartupLibrary">Browse current files</button><button id="restoreStartupFiles" class="primary">Restore remaining files</button></div>`);
- $('#openStartupCopies').onclick=()=>attempt(()=>api('reveal',{id:'recovery'}));
+ const blocked=rows.some(r=>r.kind==='inspect');
+ modal('Recovery review',`<div class="notice">Close Wild Life and any editors. Check each path before continuing. A conflict keeps both versions. Preserve the profile and recovery folders before retrying.</div>
+ <div class="wsPaths spaced">${rows.map((r,i)=>`<article class="panel"><b>${esc(r.status||'Record needs inspection')} · ${esc(r.kind||'operation')}</b><p>${r.files||0} files · ${bytes(r.bytes)}</p><pre>${esc(r.root||state.data)}
+${esc(r.id)}</pre>${r.error?'<p>'+esc(r.error)+'</p>':''}${blocked?'':`<button data-resume="${i}">Review and resume</button>`}</article>`).join('')}</div>
+ <p class="smallnote">Changes stay paused while a record needs attention. Previously deleted files may be unrecoverable.</p>
+ <div class="formactions"><button id="openStartupCopies">Open profile</button><button id="browseStartupLibrary">Browse current files</button></div>`);
+ $('#openStartupCopies').onclick=()=>attempt(()=>api('reveal',{id:'reports'}));
  $('#browseStartupLibrary').onclick=()=>attempt(async()=>{await api('startupbrowse');$('#modal').close();await load();navigate(state.media?'media':'collections');toast('Browsing current files. Finish recovery before changing files.')});
- $('#restoreStartupFiles').onclick=()=>runOrganisationJob('startuprecovery');
+ $$('[data-resume]').forEach(btn=>btn.onclick=()=>{const r=rows[+btn.dataset.resume];modal('Resume recovery?',`<p>Verify and roll back the recorded operation. This can restore originals, reverse path changes and remove verified extra copies.</p><pre>${esc(r.root||state.data)}
+${esc(r.id)}</pre><button id="restoreStartupFiles" class="primary">Resume this operation</button>`,{label:'Back',run:startupRecoveryDialog});$('#restoreStartupFiles').onclick=()=>runOrganisationJob('startuprecovery',{id:r.id})})
+
 }
 function startupRecoveryFailure(j){
  if(j.kind!=='startuprecovery'||['running','complete'].includes(j.status))return false;
@@ -21,6 +28,6 @@ function startupRecoveryFailure(j){
 }
 function startupRecoveryReport(j){
  if(j.kind!=='startuprecovery')return false;
- attempt(async()=>{const r=j.result;await load();render();modal('Interrupted deletion recovered',`<div class="notice green">The remaining accessible originals are in place. ${r.restored||0} file${r.restored===1?' was':'s were'} restored from recovery.</div>${r.retained?'<p class="spaced">'+r.retained+' recovery copies were retained, including any partial extra copies. They are listed in Recovery for separate review.</p>':''}${r.alreadyDeleted?'<div class="notice red spaced">'+r.alreadyDeleted+' files were already permanently deleted before recovery began and could not be restored.</div>':''}<p class="spaced">Your saved labels and analysis are retained. WILMA is refreshing the file list using existing cached details.</p><div class="formactions"><button id="finishStartupRecovery" class="primary">Continue to my library</button></div>`);$('#finishStartupRecovery').onclick=()=>{$('#modal').close();navigate(state.media?'media':'dashboard')}});
+ attempt(async()=>{const r=j.result;await load();render();if(state.startupRecovery?.length){startupRecoveryDialog();return}modal('Recovery complete',`<p>Open the library and verify the restored files. Keep independent backups. Files deleted permanently before recovery may be missing.</p><button id="finishStartupRecovery">Continue to library</button>`);$('#finishStartupRecovery').onclick=()=>{$('#modal').close();navigate(state.media?'media':'dashboard')}});
  return true;
 }

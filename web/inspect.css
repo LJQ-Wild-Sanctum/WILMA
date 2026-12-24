@@ -1,0 +1,46 @@
+/* A save sheet reads from preview to files, then optional history and labels. */
+#modal:has(#creationSheet){width:min(824px,calc(100vw - 42px))}
+#creationSheet{overflow-wrap:anywhere;line-height:1.5;color:var(--ink,#fff1dc)}
+#creationSheet [hidden]{display:none!important}
+#creationSheet .creationIdentity{display:grid;grid-template-columns:clamp(170px,29%,240px) minmax(0,1fr);align-items:center;gap:22px;padding:4px 0 20px}
+#creationSheet .creationImage{min-width:0;text-align:center}
+#creationSheet .creationImage img,#creationSheet .creationEmpty{display:block;width:100%;height:clamp(120px,24vh,194px);object-fit:contain;background:#1a100b;border-radius:6px}
+#creationSheet .creationEmpty{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:10px;font-size:13px;color:var(--muted)}
+#creationSheet .creationEmpty svg{height:30px;width:30px;color:var(--orange)}
+#creationSheet .creationAbout{display:flex;align-items:flex-start;flex-direction:column;gap:5px}
+#creationSheet .creationAbout>strong{font-family:Lora,Georgia,serif;font-size:19px;color:var(--ink)}
+#creationSheet .creationAbout>span,#creationSheet .creationAbout>small,#creationSheet .creationCaption,#creationSummary{font-size:13px;color:var(--muted)}
+#creationSheet .creationAbout .creationVersion{color:var(--violet)}
+#creationSheet .creationActions,#creationSummary div,#creationSheet .creationTrace,#creationMapProgress{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#creationSheet .creationActions{margin-top:7px}
+#creationSummary:empty{display:none}
+#creationSummary div{gap:4px 16px}
+#creationSummary b{color:var(--ink)}
+#creationSheet .creationImage button,#creationSheet .creationTrace button,#creationSheet #revealItem,#creationOwners button.creationPath,#creationAssetList .creationAsset button{background:transparent;box-shadow:none;border:0;color:var(--orange);padding:4px 2px;min-height:32px;font-size:13px;font-weight:600;white-space:normal}
+#creationSheet .creationImage button{margin-top:4px}
+#creationSheet #revealItem{padding-inline:6px}
+#creationSheet button:is(#creationSource,#detailThumbnail,#revealItem):hover,#creationAssetList .creationAsset button:hover,#creationOwners button.creationPath:hover{color:#ffdcac;text-decoration:underline;text-underline-offset:4px}
+#creationSheet #saveContents,#creationSheet .creationTrace,#creationSheet>details{border:0;border-top:1px solid var(--line);border-radius:0;background:transparent;padding:12px 0;margin:0}
+#creationSheet #saveContents{padding-block:17px}
+#creationSheet details>summary,#creationSheet details[open]>summary{color:var(--orange);font-size:14px;cursor:pointer;font-weight:600;padding:4px 0}
+#creationSheet #saveContents details,#creationSummary details{background:transparent;border:none;padding:0;margin:6px 0 0}
+#creationSheet .creationLinksTop{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+#creationSheet .creationLinksTop h3{margin:0;font:600 17px/1.35 Lora,Georgia,serif;color:var(--ink)}
+#creationSheet .creationLinksTop span{color:var(--violet);font-size:14px}
+#creationSheet #creationStatus,#creationSheet .creationAlert{margin:8px 0 0;padding:13px 15px;background:#35180d;border-left:3px solid #ff9651;color:#ffddbe}
+#creationSheet .creationAlert strong{display:flex;gap:8px;align-items:center;color:#ffb577}
+#creationSheet .creationAlert p,#creationSheet .creationScope{font-size:13px;color:var(--muted);margin:7px 0 0}
+#creationMapProgress{color:var(--violet)}
+#creationSheet #creationOrigin{color:var(--ink);font-size:14px}
+#creationSheet .creationEdit{padding:10px 0 0;display:grid;gap:12px}
+#creationSheet .creationCaption p{white-space:pre-wrap;margin:0 0 6px}
+#creationSheet #creationLabels[open]+.creationCaption{display:none}
+#creationSheet .creationAsset{display:flex;align-items:center;gap:12px;border-top:1px solid var(--line);padding:5px 0;flex-wrap:wrap;font-size:13px;color:var(--muted)}
+#creationAssetList .creationAsset button.creationPath, #creationOwners button.creationPath{display:block;flex:1 1 36%;min-width:0;overflow-wrap:anywhere;color:var(--ink);text-align:left}
+#creationAssetList .creationAsset button[data-creation-folder]{width:32px}
+#creationSheet .creationPager,#creationOwners .creationPager{display:flex;align-items:center;justify-content:center;gap:10px;margin-top:12px}
+#creationOwners button.creationPath{margin-block:5px;width:100%;line-height:1.4;border-bottom:1px solid var(--line)}
+@media(max-width:680px){
+ #creationSheet .creationIdentity{grid-template-columns:1fr;gap:10px}
+ #creationSheet .creationImage img,#creationSheet .creationEmpty{height:135px}
+}

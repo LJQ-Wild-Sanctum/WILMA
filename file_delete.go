@@ -15,7 +15,7 @@ import (
 )
 
 // Permanent deletion is an explicit user action, not duplicate detection. Its
-// change guard checks identity, size, nanosecond timestamp and bounded samples.
+// change guard checks identity, size, nanosecond timestamp and full content hashes.
 // Exact-duplicate reports continue to use full-file hashes. Files are staged by
 // native no-replace renames on their own drive, never copied to the profile.
 type FileDeletion struct {
@@ -50,7 +50,7 @@ func deletionStepHash(ctx context.Context, st Step, path string, progress func(i
 	return hash, err
 }
 
-// Identity must come from the same open handle as the sampled bytes. Windows
+// Identity must come from the same open handle as the complete contents. Windows
 // Lstat information may resolve its file ID lazily, after the path was replaced.
 func deletionStepSnapshot(ctx context.Context, st Step, path string, progress func(int64) error) (string, os.FileInfo, error) {
 	if err := deletionStepBoundary(st); err != nil {
@@ -90,27 +90,19 @@ func deletionOpenSnapshot(ctx context.Context, st Step, path string, f *os.File,
 	}
 	h := sha256.New()
 	fmt.Fprintf(h, "WILMA deletion guard v1 %d %d\n", st.Size, st.Modified)
-	const block = int64(64 << 10)
-	offsets := []int64{0}
-	if before.Size() > 4*block {
-		offsets = []int64{0, before.Size() / 3, 2 * before.Size() / 3, before.Size() - block}
-	}
-	var done int64
-	for _, off := range offsets {
+	const block = int64(1 << 20)
+	fmt.Fprintf(h, "0:%d\n", st.Size)
+	for off := int64(0); off < st.Size; {
 		if err = ctx.Err(); err != nil {
 			return "", nil, err
 		}
-		n := min(block, before.Size()-off)
-		if len(offsets) == 1 {
-			n = before.Size()
-		}
-		fmt.Fprintf(h, "%d:%d\n", off, n)
+		n := min(block, st.Size-off)
 		if _, err = io.CopyN(h, io.NewSectionReader(f, off, n), n); err != nil {
 			return "", nil, err
 		}
-		done += n
+		off += n
 		if progress != nil {
-			if err = progress(done); err != nil {
+			if err = progress(off); err != nil {
 				return "", nil, err
 			}
 		}
@@ -465,10 +457,10 @@ func (s *Studio) applyFileDeletion(ctx context.Context, id string, progress func
 		if e := removeReviewedDeletion(ctx, st, p.Deletion.Identities[i]); e != nil {
 			return fail(e)
 		}
+		// The durable deleting manifest lists every source and staging
+		// path. Recovery infers completed unlinks from their absence.
+		// Never replay an unlink. Persist the final list in finishFileDeletion.
 		p.Deletion.Removed = append(p.Deletion.Removed, st.Dest)
-		if e := s.journal(p); e != nil {
-			return fail(e)
-		}
 	}
 	p.Status, p.Error = "permanently deleted", ""
 	if e := s.finishFileDeletion(p); e != nil {
@@ -514,7 +506,7 @@ func (s *Studio) finishFileDeletion(p Plan) error {
 		for i, it := range items {
 			s.itemIndex[it.ID] = i
 		}
-		s.scan.At = time.Now().Format(time.RFC3339Nano)
+		s.scan.At = nextScanStamp(s.scan.At, time.Now())
 	}
 	s.mu.Unlock()
 	if e != nil {

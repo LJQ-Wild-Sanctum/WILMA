@@ -1,0 +1,18 @@
+.actTop,.actToolbar,.actSummary,.actItem{display:flex;align-items:center;gap:14px;justify-content:space-between}
+.actTop,.actToolbar,.actSummary{flex-wrap:wrap}
+.actTop h2,.actItem h3{margin:0 0 5px}
+.actTop p{max-width:62ch;margin:0;color:#d9bfae}
+.actFilters,.actBtns{display:flex;gap:6px;flex-wrap:wrap}
+.actBtns{justify-content:flex-end;max-width:42%}
+.actToolbar{margin:19px 0 10px}.actToolbar button{font-size:13px;padding:8px 11px}.actFilters button[aria-pressed=true]{background:#64381f;border-color:#d98952;color:#ffe4b9}
+.actSummary{font-size:13px;color:#d2ae90;margin:10px 0}
+.actList{border:1px solid #543724;border-radius:14px;overflow:hidden;background:#251710}
+.actItem{padding:16px 18px;border-bottom:1px solid #4f3626}.actItem:last-child{border:0}.actItem>div:first-child{min-width:0;flex:1}
+.actItem small,.actRoot{font-size:13px;color:#e1c4ac}.actItem h3{margin-top:5px;font-size:17px}
+.actItem summary{color:#d8b0fb;cursor:pointer;font-size:13px;margin-top:8px}
+.actRoot{text-overflow:ellipsis;overflow:hidden;white-space:nowrap}.actPaths{overflow:auto;max-height:34vh;white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px}
+#actPager{margin:14px 0}
+@media(max-width:980px){.actItem{display:block}.actBtns{margin-top:10px;justify-content:flex-start;max-width:100%}}
+
+/* Privacy also covers canvases, custom imagery and dynamically inserted previews. */
+body.privateMode canvas,body.privateMode video,body.privateMode img:is([src^="/api/"],[src^="data:"],[src^="blob:"]){visibility:hidden!important}

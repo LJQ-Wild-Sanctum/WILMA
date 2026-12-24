@@ -20,7 +20,7 @@ import (
 	"unicode/utf8"
 )
 
-const wilmaVersion = "1.4.2"
+const wilmaVersion = "2.0.0"
 const sanctumOrigin = "https://beta.wild-sanctum.com"
 const manifestByteLimit = 8 << 20
 
