@@ -506,7 +506,7 @@ func (s *Studio) finishFileDeletion(p Plan) error {
 		for i, it := range items {
 			s.itemIndex[it.ID] = i
 		}
-		s.scan.At = time.Now().Format(time.RFC3339Nano)
+		s.scan.At = nextScanStamp(s.scan.At, time.Now())
 	}
 	s.mu.Unlock()
 	if e != nil {

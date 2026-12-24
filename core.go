@@ -407,6 +407,15 @@ func (s *Studio) startScan() error {
 	s.beginScanLocked(s.config, false)
 	return nil
 }
+
+// Reviews use the scan timestamp as a generation. Two scans can finish
+// in the same Windows clock tick, or the system clock can move back.
+func nextScanStamp(last string, now time.Time) string {
+	if prev, err := time.Parse(time.RFC3339Nano, last); err == nil && !now.After(prev) {
+		now = prev.Add(time.Nanosecond)
+	}
+	return now.Format(time.RFC3339Nano)
+}
 func (s *Studio) doScan(cfg Config) { s.doScanMode(cfg, false) }
 func (s *Studio) doScanMode(cfg Config, mediaOnly bool) {
 	s.mu.Lock()
@@ -665,6 +674,7 @@ func (s *Studio) scanFiles(cfg Config, mediaOnly bool, run *scanRun) {
 	s.imageCache = nextImages
 	// The transaction generation always advances. Reuse an existing WebView
 	// index only when ALL display fields, folder lists and roots still match.
+	out.At = nextScanStamp(s.scan.At, time.Now())
 	s.reconcileDisplay(&out, cfg, mediaOnly)
 	s.scan = out
 	s.scanLibrary, s.scanMedia = cfg.Library, cfg.Media
@@ -1361,7 +1371,7 @@ func (s *Studio) updateMovedItems(p Plan) {
 	for i, it := range s.scan.Items {
 		s.itemIndex[it.ID] = i
 	}
-	s.scan.At = time.Now().Format(time.RFC3339Nano)
+	s.scan.At = nextScanStamp(s.scan.At, time.Now())
 }
 func rollbackFiles(p Plan) error {
 	if p.Deletion != nil {

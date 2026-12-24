@@ -8,7 +8,7 @@ Use Go 1.27.5 with the committed vendor directory, local WebView2 changes and bo
 
 Expected SHA-256
 
-    d7be4c5023d91b273e0104673e7aeeb9071278d088925aca51fd1641871b8d6e
+    e31b79f1d763b9f9537e144fdd6bb4533720dba9df305377170546f451660305
 
 The official Windows package includes the x64 WebView2Loader.dll, licence notices and two offline tutorial videos separately. Use the DLL beside WILMA.exe. The executable alone is insufficient. The source archive includes a Distribution directory for offline assembly. The GitHub tree omits the prebuilt DLL and videos. Read VERIFY.md for the complete ZIP checksum.
 

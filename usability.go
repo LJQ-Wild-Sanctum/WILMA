@@ -333,7 +333,7 @@ func (s *Studio) createFolders(kind, parent string, names []string) ([]string, e
 	}
 	if changed {
 		sort.Strings(s.scan.Folders[kind])
-		s.scan.At = time.Now().Format(time.RFC3339Nano)
+		s.scan.At = nextScanStamp(s.scan.At, time.Now())
 	}
 	return rels, nil
 }

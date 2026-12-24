@@ -72,7 +72,7 @@ func (s *Studio) cancelScan() bool {
 				delete(s.scan.Folders, kind)
 			}
 		}
-		s.scan.At = time.Now().Format(time.RFC3339Nano)
+		s.scan.At = nextScanStamp(s.scan.At, time.Now())
 		s.itemIndex = make(map[string]int, len(items))
 		for i, it := range items {
 			s.itemIndex[it.ID] = i

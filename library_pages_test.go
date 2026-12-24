@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func pageView(t *testing.T, s *Studio, key string, offset int) ([]displayItem, int) {
@@ -69,7 +70,7 @@ func TestLibraryPageIncremental(t *testing.T) {
 	s.doScan(s.config)
 	second, _ := os.Stat(f)
 	if second == nil || !os.SameFile(first, second) || s.displayVersion() != key || at == s.scan.At || s.scan.Delta == nil || *s.scan.Delta != (ScanDelta{}) {
-		t.Fatal("unchanged refresh rewrote the cache, rebuilt rows or retained stale approvals")
+		t.Fatalf("incorrect refresh: cache=%v revision=%v generation=%v delta=%+v", second != nil && os.SameFile(first, second), s.displayVersion() == key, at != s.scan.At, s.scan.Delta)
 	}
 	w := httptest.NewRecorder()
 	s.status(w, httptest.NewRequest("GET", "/api/status?summary=1&known="+url.QueryEscape(key), nil))
@@ -220,5 +221,17 @@ func TestFreshLabelsAtOldLocation(t *testing.T) {
 		if existsFold(st.Source) || !existsFold(st.Dest) {
 			t.Fatal("file changed before review")
 		}
+	}
+}
+
+func TestScanGenerationClockCollision(t *testing.T) {
+	now := time.Unix(1000, 0).UTC()
+	previous := now.Format(time.RFC3339Nano)
+	for _, tick := range []time.Time{now, now, now.Add(-time.Hour)} {
+		next := nextScanStamp(previous, tick)
+		if next == previous {
+			t.Fatal("stale review after clock collision")
+		}
+		previous = next
 	}
 }

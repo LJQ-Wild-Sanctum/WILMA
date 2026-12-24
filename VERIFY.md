@@ -7,7 +7,7 @@ Run these commands in PowerShell in the folder containing the download, then in 
 
 | File | Expected SHA-256 |
 | --- | --- |
-| WILMA-2.0.0-Windows.zip | `68a0359ef085cf223b23092c402e0137dd73b7e30748db71cb07b9b9cb865979` |
-| WILMA.exe | `d7be4c5023d91b273e0104673e7aeeb9071278d088925aca51fd1641871b8d6e` |
+| WILMA-2.0.0-Windows.zip | `2a8c6a2c094939fb4b00ee3e68bb1c83f6230739a252b9d2f9166f0154b34a61` |
+| WILMA.exe | `e31b79f1d763b9f9537e144fdd6bb4533720dba9df305377170546f451660305` |
 
 Stop on any mismatch. The hash identifies the bytes. This build has no Windows publisher signature. Keep Windows protections enabled. Only use the complete package from an official source. Older versions can still check their signed release channel.

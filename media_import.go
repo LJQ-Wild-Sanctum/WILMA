@@ -148,7 +148,7 @@ func (s *Studio) startMediaImportPreview(q MediaImportRequest) (Job, error) {
 			if f.Kind == "package" {
 				return nil, errors.New("Choose images and videos for Add to Media")
 			}
-			info, statErr := os.Lstat(f.Path)
+			info, statErr := incomingSnapshot(f.Path)
 			if statErr != nil || !info.Mode().IsRegular() || info.Size() != f.Size || info.ModTime().UnixNano() != f.Stamp {
 				return nil, errors.New("An incoming file was replaced. Review again")
 			}
@@ -516,6 +516,26 @@ func (s *Studio) startMediaImportCommit(id string) (Job, error) {
 		return map[string]any{"committed": true, "count": len(rows), "skipped": preview.Skipped, "root": root, "libraryId": library.ID, "undo": p.ID, "warnings": warnings}, nil
 	})
 }
+
+// Lstat on Windows can resolve identity lazily, after the path has been
+// replaced. Record the ID from the handle while preparing the review.
+func incomingSnapshot(path string) (os.FileInfo, error) {
+	entry, err := os.Lstat(path)
+	if err != nil || !entry.Mode().IsRegular() {
+		return nil, errors.New("Incoming file unavailable or not a regular file")
+	}
+	file, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil || !info.Mode().IsRegular() || !os.SameFile(entry, info) || !sameVersion(path, info) {
+		return nil, errors.New("An incoming file changed during review")
+	}
+	return info, nil
+}
+
 func unchangedIncoming(f IncomingFile) error {
 	i, e := os.Lstat(f.Path)
 	if e != nil || !i.Mode().IsRegular() || i.Size() != f.Size || i.ModTime().UnixNano() != f.Stamp {

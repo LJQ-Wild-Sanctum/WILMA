@@ -126,6 +126,6 @@ func (s *Studio) updateInstallIndex(p Plan, undo bool) {
 			}
 		}
 	}
-	s.scan.At = time.Now().Format(time.RFC3339Nano)
+	s.scan.At = nextScanStamp(s.scan.At, time.Now())
 	s.auditCache = nil
 }

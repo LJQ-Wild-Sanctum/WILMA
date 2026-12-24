@@ -366,7 +366,7 @@ func (s *Studio) removeEditedItems(p Plan) {
 	for i, it := range items {
 		s.itemIndex[it.ID] = i
 	}
-	s.scan.At = time.Now().Format(time.RFC3339Nano)
+	s.scan.At = nextScanStamp(s.scan.At, time.Now())
 
 }
 func (s *Studio) appendEditedItem(it Item) {
@@ -394,7 +394,7 @@ func (s *Studio) appendEditedItem(it Item) {
 			f = ""
 		}
 	}
-	s.scan.At = time.Now().Format(time.RFC3339Nano)
+	s.scan.At = nextScanStamp(s.scan.At, time.Now())
 }
 func editorTime(n float64) string { return strconv.FormatFloat(n, 'f', 6, 64) }
 func editorProgress(base, weight int, done, duration float64) int {
