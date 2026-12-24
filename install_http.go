@@ -132,16 +132,16 @@ func (s *Studio) mutationAllowed(action string) error {
 	websiteBusy := s.sanctum != nil && s.sanctum.reservesFiles()
 	if pending {
 		switch action {
-		case "pcCheckup", "openResource", "backups", "openSupport", "startuprecovery", "startupbrowse", "sounds", "tutorial", "job", "canceljob", "history", "installhistory", "openShortcut", "reveal", "usedby", "installactive", "packagereveal", "shortcuticon":
+		case "pcCheckup", "openResource", "backups", "openSupport", "startuprecovery", "startupbrowse", "sounds", "tutorial", "privacy", "cardcolours", "guests", "job", "canceljob", "history", "installhistory", "openShortcut", "reveal", "usedby", "installactive", "packagereveal", "shortcuticon":
 		default:
-			return errors.New("An interrupted deletion needs attention. Open Recovery and restore the remaining files before making another change")
+			return errors.New("An interrupted operation needs attention. Open Recovery before making another change")
 		}
 	}
 	if !busy && !websiteBusy {
 		return nil
 	}
 	switch action {
-	case "pcCheckup", "openResource", "backups", "openSupport", "inboxqueue", "inboxfolder", "inboxdefault", "inboxreveal", "assetfolder", "sounds", "tutorial", "job", "canceljob", "history", "installhistory", "openShortcut", "pickcompanion", "reveal", "usedby", "installactive", "packagereveal", "packagefolder", "saveshortcuts", "shortcuticon", "pick":
+	case "pcCheckup", "openResource", "backups", "openSupport", "inboxqueue", "inboxfolder", "inboxdefault", "inboxreveal", "assetfolder", "sounds", "tutorial", "privacy", "cardcolours", "guests", "job", "canceljob", "history", "installhistory", "openShortcut", "pickcompanion", "reveal", "usedby", "installactive", "packagereveal", "packagefolder", "saveshortcuts", "shortcuticon", "pick":
 		return nil
 	}
 	if websiteBusy {

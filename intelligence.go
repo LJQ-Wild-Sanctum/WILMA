@@ -37,6 +37,9 @@ func (s *Studio) importPlan(path string) (Plan, error) {
 		return Plan{}, e
 	}
 	defer z.Close()
+	if e = checkArchive(z.File, false); e != nil {
+		return Plan{}, e
+	}
 	if len(z.File) > 50000 {
 		return Plan{}, errors.New("backup ZIP contains too many entries")
 	}
@@ -47,14 +50,14 @@ func (s *Studio) importPlan(path string) (Plan, error) {
 	found := false
 	for _, f := range z.File {
 		if f.Name == "WLStudio-manifest.json" {
-			if f.UncompressedSize64 > 1<<20 {
+			if f.UncompressedSize64 > manifestLimit {
 				return Plan{}, errors.New("Manifest too large")
 			}
 			r, e := f.Open()
 			if e != nil {
 				return Plan{}, e
 			}
-			b, e := io.ReadAll(io.LimitReader(r, 1<<20))
+			b, e := io.ReadAll(io.LimitReader(r, manifestLimit))
 			r.Close()
 			if e != nil {
 				return Plan{}, e
@@ -151,9 +154,7 @@ func (s *Studio) importPlan(path string) (Plan, error) {
 			return Plan{}, e
 		}
 		n, e := io.Copy(out, io.LimitReader(r, int64(f.UncompressedSize64)+1))
-		r.Close()
-		out.Sync()
-		out.Close()
+		e = errors.Join(e, r.Close(), out.Sync(), out.Close())
 		if e != nil || uint64(n) != f.UncompressedSize64 {
 			return Plan{}, errors.New("backup ZIP extraction failed size or integrity checks")
 		}
@@ -172,6 +173,11 @@ func (s *Studio) importPlan(path string) (Plan, error) {
 					key := s.metaKey(kind, id)
 					if old, exists := s.config.Metadata[key]; exists {
 						p.MetaBefore[key] = old
+						thumb := m.Thumbnail
+						m = old
+						if m.Thumbnail == "" {
+							m.Thumbnail = thumb
+						}
 					}
 					p.MetaAfter[key] = m
 				}
@@ -184,7 +190,18 @@ func (s *Studio) importPlan(path string) (Plan, error) {
 			id := itemID(kind, destRel)
 			p.Items = append(p.Items, id)
 			if m, exists := manifest.Metadata[id]; exists {
-				p.MetaAfter[s.metaKey(kind, id)] = m
+				key := s.metaKey(kind, id)
+				if old, ok := s.config.Metadata[key]; ok {
+					p.MetaBefore[key] = old
+					if old != (Meta{}) {
+						thumb := m.Thumbnail
+						m = old
+						if m.Thumbnail == "" && validThumb(thumb) {
+							m.Thumbnail = thumb
+						}
+					}
+				}
+				p.MetaAfter[key] = m
 			}
 		}
 	}
@@ -192,6 +209,13 @@ func (s *Studio) importPlan(path string) (Plan, error) {
 		return Plan{}, errors.New("All files in this backup already exist with identical contents")
 	}
 	sort.Slice(p.Steps, func(i, j int) bool { return p.Steps[i].Dest < p.Steps[j].Dest })
+	sum, er := fileHash(path)
+	if er != nil {
+		return Plan{}, er
+	}
+	if er = atomicJSON(filepath.Join(stage, ".preview.json"), previewOwner{p.ID, path, sum, p.Steps}); er != nil {
+		return Plan{}, er
+	}
 	s.plans[p.ID] = p
 	ok = true
 	return p, nil

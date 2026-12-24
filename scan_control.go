@@ -18,6 +18,10 @@ func (s *Studio) newScanLocked() *scanRun {
 		s.scanRun.cancel()
 	}
 	ctx, cancel := context.WithCancel(context.Background())
+	// Even a cancelled refresh invalidates approvals. The old index can be
+	// browsed again but no prepared transaction may cross that boundary.
+	s.plans = map[string]Plan{}
+	s.purgePlans = nil
 	run := &scanRun{ctx: ctx, cancel: cancel, started: time.Now()}
 	s.scanRun = run
 	s.scan.Running = true

@@ -33,7 +33,7 @@ func nativeLoader() (*windows.DLL, error) {
 		path := filepath.Join(filepath.Dir(executable), "WebView2Loader.dll")
 		handle, err := windows.LoadLibraryEx(path, 0, windows.LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR|windows.LOAD_LIBRARY_SEARCH_SYSTEM32)
 		if err != nil {
-			nativeErr = fmt.Errorf("Unable to load %s: %w. Extract the whole ZIP and keep WebView2Loader.dll beside WL-Content-Studio.exe", path, err)
+			nativeErr = fmt.Errorf("Unable to load %s: %w. Extract the whole ZIP and keep WebView2Loader.dll beside WILMA.exe", path, err)
 			return
 		}
 		nativeDLL = &windows.DLL{Name: path, Handle: handle}

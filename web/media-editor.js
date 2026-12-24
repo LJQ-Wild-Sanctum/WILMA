@@ -4,6 +4,7 @@ const editTime=n=>{n=Math.max(0,Number(n)||0);const h=Math.floor(n/3600),m=Math.
 function parseEditTime(value){const p=String(value).trim().split(':');if(!p.length||p.length>3||p.some(v=>!/^\d+(\.\d+)?$/.test(v)))return NaN;return p.reduce((n,v)=>n*60+Number(v),0)}
 function editorKept(s){let list=s.q.ranges.map(r=>({...r})).sort((a,b)=>a.start-b.start);if(!list.length)return[{start:0,end:s.info.item.duration}];const merged=[];for(const r of list){const last=merged.at(-1);if(last&&r.start<=last.end)last.end=Math.max(last.end,r.end);else merged.push(r)}if(s.q.mode==='keep')return merged;const out=[];let at=0;for(const r of merged){if(r.start>at)out.push({start:at,end:r.start});at=Math.max(at,r.end)}if(at<s.info.item.duration)out.push({start:at,end:s.info.item.duration});return out}
 async function openMediaEditor(id,back=null){
+ if(privateMode){modal('Previews hidden','<p>Close this window and use the eye button to show previews before opening the editor.</p>',back);return}
  const x=byId(id);if(!x||x.kind!=='media')return;
  if(!state.videoTools){videoToolsDialog();return}
  modal('Opening Media editor','<p>Reading only this source file. Your library analysis is reused and remains saved.</p>',back);

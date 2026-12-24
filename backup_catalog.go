@@ -2,8 +2,11 @@ package main
 
 import (
 	"archive/zip"
+	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"hash/crc32"
 	"io"
 	"os"
 	"path/filepath"
@@ -83,6 +86,11 @@ func (s *Studio) backups() ([]BackupEntry, error) {
 			r.Error = "This ZIP could not be read. Open the backup folder to check it."
 			continue
 		}
+		if err = checkArchive(zr.File, false); err != nil {
+			r.Error = err.Error()
+			zr.Close()
+			continue
+		}
 		manifestFound := false
 		for _, f := range zr.File {
 			if f.Name != "WLStudio-manifest.json" {
@@ -118,4 +126,79 @@ func (s *Studio) backups() ([]BackupEntry, error) {
 		}
 	}
 	return rows, nil
+}
+
+// The library list intentionally reads just the manifest. This separate task
+// reads every payload, including large videos, with cancellation between chunks.
+// It never extracts a file or assumes a valid CRC establishes authorship.
+func (s *Studio) startVerifyBackup(id string) (Job, error) {
+	path, err := s.backupPath(id)
+	if err != nil {
+		return Job{}, err
+	}
+	return s.startInstallJob("backupverify", func(ctx context.Context, progress func(int, int, string) error) (map[string]any, error) {
+		info, err := os.Lstat(path)
+		if err != nil || !info.Mode().IsRegular() {
+			return nil, errors.New("Backup moved. Refresh the list")
+		}
+		zr, err := zip.OpenReader(path)
+		if err != nil {
+			return nil, err
+		}
+		defer zr.Close()
+		if err = checkArchive(zr.File, false); err != nil {
+			return nil, err
+		}
+		files, total := 0, int64(0)
+		buf := make([]byte, 256<<10)
+		for i, f := range zr.File {
+			if f.FileInfo().IsDir() || f.Name == "WLStudio-manifest.json" {
+				continue
+			}
+			if err = progress(i, len(zr.File), "Checking "+f.Name); err != nil {
+				return nil, err
+			}
+			rc, e := f.Open()
+			if e != nil {
+				return nil, fmt.Errorf("Cannot open %s: %w", f.Name, e)
+			}
+			var n int64
+			check := crc32.NewIEEE()
+			for {
+				if e = ctx.Err(); e != nil {
+					rc.Close()
+					return nil, e
+				}
+				m, er := rc.Read(buf)
+				n += int64(m)
+				check.Write(buf[:m])
+				if n > int64(f.UncompressedSize64) {
+					e = errors.New("Unexpected file length")
+					break
+				}
+				if er == io.EOF {
+					break
+				}
+				if er != nil {
+					e = er
+					break
+				}
+			}
+			if er := rc.Close(); e == nil {
+				e = er
+			}
+			if e != nil || n != int64(f.UncompressedSize64) || check.Sum32() != f.CRC32 {
+				return nil, fmt.Errorf("Backup integrity check failed for %s. Keep the original and make another backup", f.Name)
+			}
+			files++
+			total += n
+		}
+		if files == 0 {
+			return nil, errors.New("This archive contains no backup files")
+		}
+		if !sameVersion(path, info) {
+			return nil, errors.New("Backup changed while being checked. Run verification again")
+		}
+		return map[string]any{"name": id, "files": files, "bytes": total}, nil
+	})
 }

@@ -151,6 +151,7 @@ func (s *Studio) mediaEditorInfo(ctx context.Context, id string) (MediaEditorInf
 		if i, ok := s.itemIndex[id]; ok {
 			s.scan.Items[i].Size = it.Size
 			s.scan.Items[i].Modified = it.Modified
+			s.displayEdits.Add(1)
 			applyMediaDetails(&s.scan.Items[i], d)
 		}
 	}
@@ -301,6 +302,7 @@ func validateMediaEdit(q MediaEditRequest, info MediaEditorInfo, proxy bool) ([]
 	return kept, nil
 }
 func (s *Studio) mediaEditorRoutes(mux *http.ServeMux) {
+	s.videoPosterRoute(mux)
 	mux.HandleFunc("/api/editor-preview", func(w http.ResponseWriter, r *http.Request) {
 		key := r.URL.Query().Get("key")
 		if len(key) != 32 {

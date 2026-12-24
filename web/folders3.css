@@ -1,0 +1,37 @@
+/* One independent horizontal track. Its intrinsic height includes the
+   controls and the platform's scrollbar, at every folder size. */
+#content .folderStrip{margin:0 0 16px;min-width:0}
+#content .folderStrip [hidden],#content .folderStrip[hidden]{display:none!important}
+#content .folderRowHead,#content .folderSizing,#content .folderArrows,#content #folderSummary,#content .folderActions{display:flex;align-items:center}
+#content .folderRowHead{gap:10px;justify-content:space-between;margin:0 0 6px;flex-wrap:wrap}
+#content .folderSizing{font-size:13px;color:var(--muted);gap:4px;margin-left:auto}
+#workArea #content #folderSize,#content #folderSummary,#content .folderStrip .folderArrows button,#content .folderActions button{font-size:13px;line-height:1.28;border:1px solid transparent;box-shadow:none;background:transparent;padding:4px 6px;color:#edc39a;min-height:28px}
+#workArea #content #folderSize{min-width:87px;width:auto;padding-left:4px}
+#content #folderSize option{color:var(--ink);background:#28160e}
+#content #folderSummary{gap:6px;color:#efd7b9;font-size:14px;font-weight:600;padding-left:0}
+#content #folderSummary[aria-expanded=false] .ci{transform:rotate(-90deg)}
+#content .folderStrip .ci{width:16px;height:16px;display:block}
+#content #folderSummary:enabled:hover,#content .folderStrip .folderArrows button:enabled:hover,#content .folderActions button:enabled:hover,#workArea #content #folderSize:hover{background:#53351e;color:#ffe4c1}
+#content .folderArrows{gap:1px}
+#content .folderStrip .folderArrows button{padding:5px 8px}
+#content .folderStrip .foldertiles{display:block;max-height:none;min-width:0;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;padding:0 0 5px;margin:0;overscroll-behavior:auto}
+#content .folderTrack{position:relative;height:calc(var(--cover-height) + 65px)}
+#content .folderTrack .foldertile{position:absolute;top:0;width:var(--tile-width);height:100%;margin:0;background:#2c1d16;user-select:none;border:1px solid #644029;border-radius:6px;overflow:hidden}
+#content .folderTrack .foldertile:focus-within,#content .folderTrack .foldertile:hover{background:#3a261c;border-color:#b67648}
+#content .folderTrack .foldertile.originFolder{opacity:.57}
+#content .folderTrack .foldertile.dropTarget,.foldertabs .dropTarget{outline-offset:-2px}
+#content .folderTrack .foldertile.dropTarget .foldercover{background:#8c4c18}
+#content .folderTrack .folderOpen{display:block;background:transparent;padding:0;margin:0;border:0;border-radius:0;text-align:left;width:100%;min-height:0}
+#content .folderTrack .folderOpen:focus-visible,#content .folderActions button:focus-visible{outline-offset:-2px}
+#content .folderTrack .foldercover{display:grid;height:var(--cover-height);background:#402819;place-items:center;overflow:hidden}
+#content .foldercover img{display:block;width:100%;height:var(--cover-height);object-fit:cover}
+#content .foldercover .folderglyph svg{height:min(38px,calc(var(--cover-height)*0.58));width:auto;display:block}
+#content .foldertile .folderOpen b{font:600 14px/19px DM,sans-serif;display:block;padding:0;margin:7px 10px 0;color:#ffefdc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#content .folderActions{padding:0 3px 4px 10px;gap:0;min-width:0;height:37px}
+#content .folderActions small{margin:0 auto 0 0;font-size:12px;line-height:1.4;color:#d9bfa6;white-space:nowrap}
+#content .folderTrack[data-size=small] .folderActions small span{display:none}
+#content .folderActions button{padding:6px;border-radius:4px;min-width:27px}
+#content .folderActions .ci{width:14px;height:14px}
+#content .folderActions button[data-folder-tools] .ci{width:17px;height:17px}
+#content .folderStrip #folderTemplate{font-size:13px;min-height:28px;padding:2px 6px;color:var(--gold)}
+#content .foldertabs>button[data-folder="Collections"]{white-space:nowrap}

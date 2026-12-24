@@ -326,7 +326,7 @@ func (s *Studio) startRenamePreview(profile RenameProfile, ids []string) (Job, e
 // and four bounded content samples instead of reading multi-GB videos twice.
 // These records are restricted to same-directory rename operations. Exact
 // duplicate detection and ordinary recovery/copy operations use full hashes.
-// Explicit permanent deletion has a separate identity and sampled change guard.
+// Explicit permanent deletion has a separate identity and full-content guard.
 func recordedStepHash(ctx context.Context, st Step, path string, progress func(int64) error) (string, error) {
 	if st.DeleteCheck {
 		return deletionStepHash(ctx, st, path, progress)

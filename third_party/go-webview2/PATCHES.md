@@ -12,3 +12,7 @@ to the executable. Missing DLLs produce an actionable startup error.
 
 The main module uses a local replace directive, so go mod vendor preserves
 this change. Run go build -mod=vendor from Source to reproduce the application.
+
+## Private RC 1
+
+The application only writes text to the clipboard on request. The wrapper denies automatic programmatic clipboard reads. The loader's missing-file message uses WILMA.exe. These changes are also present in the vendored copy.

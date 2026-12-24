@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 )
@@ -18,6 +19,8 @@ import (
 var web embed.FS
 
 type Request struct {
+	Hidden         *bool                `json:"hidden"`
+	Generation     string               `json:"generation"`
 	PackagePrefs   PackagePreferences   `json:"packagePrefs"`
 	Checkup        PCCheckupOptions     `json:"checkup"`
 	Tutorial       *bool                `json:"tutorial"`
@@ -67,7 +70,8 @@ func (s *Studio) serve() (string, *http.Server, error) {
 	origin := "http://" + ln.Addr().String()
 	token := uid()
 	mux := http.NewServeMux()
-	s.updateRoutes(mux)
+	s.variantRoutes(mux)
+	s.workshopRoutes(mux)
 	s.installRoutes(mux)
 	s.packageRoutes(mux)
 	s.inboxRoutes(mux)
@@ -104,8 +108,11 @@ func (s *Studio) serve() (string, *http.Server, error) {
 			http.Error(w, "Invalid origin", 403)
 			return
 		}
-		if r.URL.Path != "/api/update" && r.Method != "GET" && r.Method != "HEAD" {
-			s.updates.gate.RLock()
+		if r.URL.Path != "/api/update" && r.URL.Path != "/api/workshop" && r.Method != "GET" && r.Method != "HEAD" {
+			if !s.updates.gate.TryRLock() {
+				reply(w, nil, errors.New("An optimisation is running. Please let it finish"))
+				return
+			}
 			defer s.updates.gate.RUnlock()
 			if s.updates.pending.Load() {
 				http.Error(w, "WILMA is restarting", 503)
@@ -120,7 +127,7 @@ func (s *Studio) serve() (string, *http.Server, error) {
 			p = "/index.html"
 		}
 		switch p {
-		case "/update.js", "/tidy.js", "/tidy.css", "/sanctum.js", "/quick-install.html", "/quick-install.js", "/quick-install.css", "/qol.js", "/modding-thumbnail.png", "/learn-sandbox-menu.jpg", "/learn-select-mode.jpg", "/learning.js", "/pc-checkup.js", "/wilma-face.png", "/wilma-thinking-question.png", "/wilma-success-celebrate.png", "/wilma-pointing-left.png", "/wilma-pointing-playful.png", "/wilma-pointing-calm.png", "/lesson-characters.jpg", "/lesson-props.jpg", "/start.js", "/backups.js", "/scene-versions.js", "/section-backup.svg", "/tutorial.js", "/mascot.js", "/wilma-welcome.png", "/wilma-pointing.png", "/wilma-thinking.png", "/wilma-success.png", "/workspace.js", "/startup-recovery.js", "/file-delete.js", "/renamer.js", "/media-review.js", "/inbox.js", "/media-editor.js", "/labels.js", "/organizer.js", "/index.html", "/favicon.svg", "/sounds.js", "/wilma-avatar-v1.png", "/bell-notice.wav", "/bell-success.wav", "/bell-error.wav", "/app.js", "/management.js", "/installer.js", "/packages.js", "/shortcuts.js", "/section-packages.svg", "/style.css", "/licenses.txt",
+		case "/guests.js", "/grim-1.webp", "/grim-2.webp", "/grim-3.webp", "/grim-4.webp", "/grim-5.webp", "/sally_coffee.webp", "/sally_cool.webp", "/sally_cozy_hoodie.webp", "/sally_hammer.webp", "/sally_peek_lurk.webp", "/sally_popcorn.webp", "/twilight.css", "/folders3.js", "/folders3.css", "/media3.js", "/media3.css", "/viewprefs.js", "/home3.css", "/library-emblem.webp", "/wlmm.webp", "/inspect.js", "/inspect.css", "/intake.js", "/intake.css", "/health.js", "/health.css", "/studio.css", "/studio.js", "/data2.js", "/activity.js", "/activity.css", "/optimise.css", "/workshop.js", "/companion.js", "/companion.css", "/wilma-hello.webp", "/wilma-good-job2.webp", "/sort.svg", "/crystal.svg", "/icons.svg", "/dm-sans-400.woff2", "/dm-sans-600.woff2", "/lora-600.woff2", "/tidy.js", "/tidy.css", "/sanctum.js", "/quick-install.html", "/quick-install.js", "/quick-install.css", "/qol.js", "/modding-thumbnail.png", "/learn-sandbox-menu.jpg", "/learn-select-mode.jpg", "/learning.js", "/pc-checkup.js", "/wilma-face.png", "/wilma-thinking-question.png", "/wilma-success-celebrate.png", "/wilma-pointing-left.png", "/wilma-pointing-playful.png", "/wilma-pointing-calm.png", "/lesson-characters.jpg", "/lesson-props.jpg", "/start.js", "/backups.js", "/scene-versions.js", "/section-backup.svg", "/tutorial.js", "/mascot.js", "/wilma-welcome.png", "/wilma-pointing.png", "/wilma-thinking.png", "/wilma-success.png", "/workspace.js", "/startup-recovery.js", "/file-delete.js", "/renamer.js", "/media-review.js", "/inbox.js", "/media-editor.js", "/labels.js", "/organizer.js", "/index.html", "/favicon.svg", "/sounds.js", "/wilma-avatar-v1.png", "/bell-notice.wav", "/bell-success.wav", "/bell-error.wav", "/app.js", "/management.js", "/installer.js", "/packages.js", "/shortcuts.js", "/section-packages.svg", "/style.css", "/licenses.txt",
 			"/sanctum-logo.png", "/sanctum-sigil.png", "/wildlife-logo.png",
 			"/section-dashboard.png", "/section-overview.png", "/section-collections.png", "/section-scenes.png",
 			"/section-poses.png", "/section-assets.png", "/section-media.png", "/section-recovery.png":
@@ -149,6 +156,10 @@ func (s *Studio) serve() (string, *http.Server, error) {
 			w.Header().Set("Content-Type", "image/jpeg")
 		case ".png":
 			w.Header().Set("Content-Type", "image/png")
+		case ".woff2":
+			w.Header().Set("Content-Type", "font/woff2")
+		case ".webp":
+			w.Header().Set("Content-Type", "image/webp")
 		case ".wav":
 			w.Header().Set("Content-Type", "audio/wav")
 		case ".css":
@@ -156,11 +167,11 @@ func (s *Studio) serve() (string, *http.Server, error) {
 		}
 		w.Write(b)
 	})
-	mux.HandleFunc("/api/status", func(w http.ResponseWriter, r *http.Request) {
-		s.mu.Lock()
-		defer s.mu.Unlock()
-		reply(w, map[string]any{"uiSettings": s.uiSettings, "startupRecovery": s.startupRecovery, "scan": s.scan, "library": s.config.Library, "media": s.config.Media, "data": s.dir, "version": wilmaVersion, "renamers": s.config.Renamers, "labelCatalog": s.config.LabelCatalog, "mediaLibraries": s.config.MediaLibraries, "organizers": s.config.Organizers, "videoTools": mediaToolsAvailable(s.dir), "sounds": s.soundSettings(), "covers": s.coversForUI(), "shortcuts": s.config.Shortcuts, "installBusy": s.installBusy}, nil)
-	})
+	mux.HandleFunc("/api/status", s.status)
+	mux.HandleFunc("/api/library-page", s.libraryPage)
+	mux.HandleFunc("/api/creation", s.creationInfo)
+	mux.HandleFunc("POST /api/public-release", s.portableRelease)
+	mux.HandleFunc("/api/view-prefs", s.viewPrefs)
 	mux.HandleFunc("/api/detect-library", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != "GET" {
 			http.Error(w, "GET required", 405)
@@ -183,6 +194,10 @@ func (s *Studio) serve() (string, *http.Server, error) {
 			reply(w, nil, e)
 			return
 		}
+		if er := s.mutationAllowed("contactsheet"); er != nil {
+			reply(w, nil, er)
+			return
+		}
 		p, e := s.saveContactSheet(q.Name, q.Data)
 		reply(w, map[string]string{"path": p}, e)
 	})
@@ -196,11 +211,20 @@ func (s *Studio) serve() (string, *http.Server, error) {
 			reply(w, nil, e)
 			return
 		}
+		if er := s.mutationAllowed("thumbnail"); er != nil {
+			reply(w, nil, er)
+			return
+		}
 		name, e := s.saveThumbnail(q.ID, q.Kind, q.Folder, q.Data)
 		reply(w, map[string]string{"name": name}, e)
 	})
 	mux.HandleFunc("/api/file", func(w http.ResponseWriter, r *http.Request) {
 		s.mu.Lock()
+		if expected := r.URL.Query().Get("at"); (expected != "" && expected != s.scan.At) || (!s.scan.Cancelled && (s.scanLibrary != s.config.Library || s.scanMedia != s.config.Media)) {
+			s.mu.Unlock()
+			http.Error(w, "That preview belongs to a previous library view", 409)
+			return
+		}
 		id := r.URL.Query().Get("id")
 		it, e := s.get(id)
 		root := s.root(it.Kind)
@@ -263,6 +287,28 @@ func (s *Studio) serve() (string, *http.Server, error) {
 			reply(w, nil, err)
 			return
 		}
+		if q.Action == "foldermovepreview" || q.Action == "folderdeletepreview" || q.Action == "folderrenamepreview" || q.Action == "movepreview" || q.Action == "duplicatecleanup" || q.Action == "sceneversionmove" || q.Action == "deletepreview" {
+			if q.Generation == "" {
+				reply(w, nil, errors.New("Refresh and select files in the current library"))
+				return
+			}
+		}
+		if q.Generation != "" {
+			s.mu.Lock()
+			stale := q.Generation != s.scan.At
+			s.mu.Unlock()
+			if stale {
+				reply(w, nil, errors.New("Library changed. Select the files again"))
+				return
+			}
+		}
+		if q.Action == "commit" || q.Action == "undo" || q.Action == "zipundo" || q.Action == "purgecommit" {
+			defer func() {
+				if err != nil {
+					s.refreshStartupRecovery()
+				}
+			}()
+		}
 		switch q.Action {
 		case "pcCheckup":
 			v = checkPC(readPCHardware(), q.Checkup)
@@ -271,6 +317,10 @@ func (s *Studio) serve() (string, *http.Server, error) {
 			v = map[string]bool{"ok": err == nil}
 		case "backups":
 			v, err = s.backups()
+		case "zipundoreview":
+			v, err = s.reviewZIPUndo(q.ID)
+		case "backupverify":
+			v, err = s.startVerifyBackup(q.ID)
 		case "backuprestore":
 			var backup string
 			backup, err = s.backupPath(q.ID)
@@ -368,6 +418,12 @@ func (s *Studio) serve() (string, *http.Server, error) {
 		case "sounds":
 			err = s.setSounds(q.Sounds)
 			v = q.Sounds
+		case "cardcolours":
+			v, err = s.setCardColours(q.Hidden)
+		case "guests":
+			v, err = s.setGuestVisibility(q.Hidden)
+		case "privacy":
+			v, err = s.setPrivacy(q.Hidden)
 		case "tutorial":
 			v, err = s.setTutorial(q.Tutorial)
 		case "packageinstall":
@@ -393,8 +449,14 @@ func (s *Studio) serve() (string, *http.Server, error) {
 			v, err = s.startInstallPlan(q.ID, q.InstallChoices)
 		case "installcommit":
 			v, err = s.startInstallCommit(q.ID)
+		case "installundoreview":
+			v, err = s.installUndoTask(q.ID, true, "")
 		case "installundo":
-			v, err = s.startInstallUndo(q.ID)
+			if q.Name == "" {
+				err = errors.New("Review installation Undo first")
+			} else {
+				v, err = s.installUndoTask(q.ID, false, q.Name)
+			}
 		case "installdiscard":
 			err = s.discardInstall(q.ID)
 			v = map[string]bool{"ok": err == nil}
@@ -466,7 +528,17 @@ func (s *Studio) serve() (string, *http.Server, error) {
 			}
 			v = map[string]bool{"ok": err == nil}
 		case "scan":
-			err = s.startScan()
+			if q.Kind == "media" {
+				s.mu.Lock()
+				if s.scan.Running || s.installBusy || s.config.Media == "" {
+					err = errors.New("Connect Media and let the current work finish before refreshing")
+				} else {
+					s.beginScanLocked(s.config, true)
+				}
+				s.mu.Unlock()
+			} else {
+				err = s.startScan()
+			}
 			v = map[string]bool{"ok": err == nil}
 		case "cancelscan":
 			v = map[string]bool{"ok": true, "cancelled": s.cancelScan()}
@@ -526,6 +598,9 @@ func (s *Studio) serve() (string, *http.Server, error) {
 			s.mu.Lock()
 			oldCatalog := s.config.LabelCatalog
 			it, e := s.get(q.ID)
+			if q.Generation != "" && (q.Generation != s.scan.At || s.scan.Running || s.scan.Cancelled || s.scanLibrary != s.config.Library) {
+				e = errCreationChanged
+			}
 			if e != nil {
 				err = e
 			} else {
@@ -577,17 +652,24 @@ func (s *Studio) serve() (string, *http.Server, error) {
 				}
 			}
 		case "history":
-			s.mu.Lock()
+			// History reads immutable, atomically replaced records. Never hold the scanner mutex over disk I/O.
 			v = s.history()
-			s.mu.Unlock()
-		case "undo":
+		case "undo", "zipundo":
 			if gameRunning() {
 				err = errors.New("Close Wild Life before restoring content")
 			} else {
 				s.mu.Lock()
 				before := s.scan.At
 				s.mu.Unlock()
-				err = s.undo(q.ID)
+				if q.Action == "zipundo" {
+					if q.Name == "" {
+						err = errors.New("Review ZIP Undo first")
+					} else {
+						err = s.undoWithZIPReview(q.ID, q.Name)
+					}
+				} else {
+					err = s.undo(q.ID)
+				}
 				if err == nil {
 					s.mu.Lock()
 					changed := s.scan.At != before || s.scan.Running
@@ -608,7 +690,7 @@ func (s *Studio) serve() (string, *http.Server, error) {
 			if gameRunning() {
 				err = errors.New("Close Wild Life before removing duplicates")
 			} else {
-				v, err = s.duplicateCleanup(q.IDs, q.Names)
+				v, err = s.duplicateCleanup(q.IDs, q.Names, q.Choices)
 			}
 		case "deletepermanent":
 			if gameRunning() {
@@ -672,6 +754,8 @@ func (s *Studio) serve() (string, *http.Server, error) {
 			} else if q.ID == "exports" {
 				p = filepath.Join(s.dir, "exports")
 				os.MkdirAll(p, 0700)
+			} else if q.ID == "updates" {
+				p = filepath.Join(s.dir, "Updates")
 			} else if q.ID == "reports" {
 				p = s.dir
 			} else if q.ID == "recovery" {
@@ -710,28 +794,54 @@ func (s *Studio) serve() (string, *http.Server, error) {
 }
 func (s *Studio) metaKey(kind, id string) string { return strings.ToLower(s.root(kind)) + "|" + id }
 func main() {
-	if len(os.Args) > 1 && os.Args[1] == "--finish-update" {
-		if err := finishUpdate(os.Args[1:]); err != nil {
+	raw := ""
+	unregister := len(os.Args) == 2 && os.Args[1] == "--unregister-website"
+	if len(os.Args) > 1 && !unregister {
+		if len(os.Args) != 3 || os.Args[1] != "--website" || os.Args[2] == "" {
+			fatal(errors.New("Launch WILMA directly or use a Wild Sanctum link"))
+			return
+		}
+		raw = os.Args[2]
+		if _, e := parseSanctumURI(raw); e != nil {
+			fatal(e)
+			return
+		}
+	}
+	data, e := os.UserConfigDir()
+	if e != nil {
+		fatal(e)
+		return
+	}
+	dir := filepath.Join(data, "WILMA-2")
+	if runtime.GOOS != "windows" && os.Getenv("WL_STUDIO_HEADLESS") == "1" && os.Getenv("WL_STUDIO_DATA") != "" {
+		dir = os.Getenv("WL_STUDIO_DATA")
+	}
+	release, e := acquireInstance(dir)
+	if e != nil {
+		if unregister {
+			fatal(errors.New("Close WILMA before disabling website links"))
+			return
+		}
+		if err := forwardSanctum(dir, raw); err != nil {
 			fatal(err)
 		}
 		return
 	}
-	if len(os.Args) == 2 && os.Args[1] == "--unregister-website" {
-		data, err := os.UserConfigDir()
+	defer release()
+	if runtime.GOOS == "windows" {
+		releaseStable, err := acquireInstance(filepath.Join(data, "WildLifeContentStudio"))
 		if err != nil {
 			fatal(err)
 			return
 		}
-		dir := filepath.Join(data, "WildLifeContentStudio")
-		if custom := os.Getenv("WL_STUDIO_DATA"); custom != "" {
-			dir = custom
-		}
-		release, err := acquireInstance(dir)
-		if err != nil {
-			fatal(errors.New("Finish active work and close WILMA before disabling website links"))
-			return
-		}
-		defer release()
+		defer releaseStable()
+	}
+	if err := os.Setenv("WL_STUDIO_DATA", dir); err != nil {
+		fatal(err)
+		return
+	}
+	if unregister {
+		var err error
 		var preferences SanctumPreferences
 		path := filepath.Join(dir, "sanctum-preferences.json")
 		if data, readErr := os.ReadFile(path); readErr == nil {
@@ -753,44 +863,6 @@ func main() {
 		return
 	}
 
-	raw := ""
-	if len(os.Args) > 1 {
-		if len(os.Args) != 3 || os.Args[1] != "--website" {
-			fatal(errors.New("Open WILMA normally, or use a WILMA button on Wild Sanctum"))
-			return
-		}
-		raw = os.Args[2]
-		if _, e := parseSanctumURI(raw); e != nil {
-			fatal(e)
-			return
-		}
-	}
-
-	data, e := os.UserConfigDir()
-	if e != nil {
-		fatal(e)
-		return
-	}
-	dir := filepath.Join(data, "WildLifeContentStudio")
-	if v := os.Getenv("WL_STUDIO_DATA"); v != "" {
-		dir = v
-	}
-	if launched, err := launchManagedWILMA(dir, os.Args[1:]); err != nil {
-		fatal(err)
-		return
-	} else if launched {
-		return
-	}
-	release, e := acquireInstance(dir)
-	if e != nil {
-		if forwardErr := forwardSanctum(dir, raw); forwardErr == nil {
-			return
-		} else {
-			fatal(forwardErr)
-		}
-		return
-	}
-	defer release()
 	if e = os.MkdirAll(dir, 0700); e != nil {
 		fatal(e)
 		return
@@ -826,19 +898,20 @@ func main() {
 		}
 		sanctumQuickRequested.Store(true)
 	}
-	log.Printf("Profile loaded; %d interrupted deletion records awaiting review", len(s.startupRecovery))
+	log.Printf("Profile loaded; %d interrupted operations awaiting review", len(s.startupRecovery))
 	url, srv, e := s.serve()
 	if e != nil {
 		fatal(e)
 		return
 	}
 	defer srv.Close()
-	if raw == "" && len(s.startupRecovery) == 0 && (s.config.Library != "" || s.config.Media != "") {
-		s.startScan()
-	}
 	if raw != "" {
 		url += "&view=quick"
 	}
+	if raw == "" && len(s.startupRecovery) == 0 && (s.config.Library != "" || s.config.Media != "") {
+		s.startScan()
+	}
+
 	if os.Getenv("WL_STUDIO_HEADLESS") == "1" {
 		fmt.Println(url)
 		select {}

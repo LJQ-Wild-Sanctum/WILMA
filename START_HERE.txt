@@ -1,14 +1,75 @@
-WILMA | Wild Life Management Assistant by LJQUJD
+WILMA 2.0.0  |  WILD SANCTUM
+Windows x64  /  24 December 2026
 
-This source tree contains the 1.4.2 development candidate. The current Windows release is 1.4.1.
-For the Windows app, use the complete Windows ZIP from Wild Sanctum.
+OPEN
 
-1. Finish active work, close WILMA and extract the ZIP into a new folder.
-2. Leave WebView2Loader.dll beside WILMA.exe and keep the Tutorials folder.
-3. Open WILMA.exe. Check the version in the sidebar and confirm the folders you want to manage.
-4. Website links are optional. Enable them from Start here and disable them in Options.
+1. Close earlier WILMA versions. Finish any pending recovery in the version
+   that recorded it. Extract the entire ZIP into a new local folder outside
+   the game and your old WILMA folders.
+2. Run WILMA.exe as a normal user. Keep WebView2Loader.dll and Tutorials
+   beside it. Windows needs Microsoft's WebView2 Runtime. WILMA 2.0 is unsigned.
+   Leave Windows protections enabled. If launch is blocked, record the
+   warning and stop. SHA256SUMS.txt lets you check the extracted files.
+3. Choose Connect automatically to look in the normal Windows location.
+   Check the path before clicking Connect & scan. Choose manually accepts
+   a different SandboxSaveGames folder. Click WILMA to come Home again.
 
-The installed app checks for updates at startup and every 12 hours.
-You decide when to update. Save your work before choosing Update and restart.
+   %LOCALAPPDATA%\WildLifeC\Saved\SandboxSaveGames
 
-See README.md and VERIFY.md for installation, file checks and privacy information.
+CONNECTING READS YOUR LIBRARY
+
+WILMA 2.0 can work on your actual game files. Installing, moving, restoring,
+optimising and deleting can change them. Close Wild Life and make an
+independent, verified backup before the first change. Include CustomAssets.
+If you also organise Media, protect that folder separately. Keep Downloads,
+Media and game content in different folders.
+
+Windows, WebView2 and in-game compatibility depend on your setup. Start by browsing and checking the counts.
+For a first install, choose one known download with a new name and no
+replacements. Check the proposed destination before confirming. To undo
+that install use Install > History & undo. Review what will change. Keep
+the original download. Other supported changes use Library > Activity & undo.
+Undo cannot cover permanent deletion, every edit or a lost backup.
+
+GET AROUND
+
+- Home shows your folder, totals and Quick launch. Add shortcut lets you
+  choose the game, another app or a link. The bar-chart icon opens Dashboard.
+- Add content is your install queue. Downloads lets you browse a folder
+  first. Cards, List and files per page are remembered independently.
+  Select All for the full listing. Large pages fill in as you scroll.
+- Use the mouse wheel or arrows along the folder row. Drag a folder onto
+  another to see the proposed move. Drop alone changes nothing.
+- The book shows hints. Switch sides or minimise a hint if it covers a
+  control. The eye hides previews. They are visible on a new profile.
+  File names and paths can still be visible while previews are hidden.
+- Settings > Preferences controls card colours and character comments.
+  Supported video previews work locally. Other formats may need optional
+  video tools under Media > Library tools, or a manual cover.
+- Check for updates contacts Wild Sanctum on request. Only an eligible
+  public release can be downloaded after verification. Extract a verified
+  update separately. This version is a separate download from 1.x.
+
+YOUR DATA
+
+WILMA 2.0 starts with a new profile in %APPDATA%\WILMA-2.
+No previous labels, choices, history or Undo records are imported.
+The app works offline. Optional updates, linked websites and downloading
+video tools use the internet. 
+WEBSITE LINKS
+
+In Settings > Preferences choose Enable website links if you want to open
+Wild Sanctum downloads in this copy. This registers wilma: for your Windows
+account and can replace a previous WILMA association. Automatic installation
+is off by default. Keep it off to review changes. Use Options to disable
+links before moving or removing this folder. Enable again in the new location.
+Public downloads work without an account. WLMM is a separate tool for mods.
+
+If interrupted, reopen the same version with the same drives attached.
+Review recovery. Preserve originals and recovery copies if blocked. Keep
+the profile, backups, exports, .wlstudio-recovery, WILMA-Recovery-* and
+WILMA-Textures-* intact while you may need them. Do not clear the profile
+to fix a failed operation. This can remove the records needed to undo it.
+
+The executable SHA-256 is
+d7be4c5023d91b273e0104673e7aeeb9071278d088925aca51fd1641871b8d6e

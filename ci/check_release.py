@@ -6,6 +6,8 @@ import re
 root = Path(__file__).resolve().parents[1]
 source = (root / 'sanctum_download.go').read_text()
 version = re.search(r'const wilmaVersion\s*=\s*"([^"]+)"', source)[1]
+assert version == '2.0.0', 'Unexpected release runtime version'
+version = version.split('-')[0]
 resources = json.loads((root / 'winres.json').read_text())['RT_VERSION']['#1']['0000']
 assert resources['fixed']['file_version'] == version + '.0', 'FileVersion disagrees with runtime'
 assert resources['fixed']['product_version'] == version + '.0', 'ProductVersion disagrees with runtime'

@@ -8,15 +8,21 @@ const incomingById=id=>incomingFileCache.get(id)||incomingBook?.items.find(f=>f.
 const incomingSelected=()=>intakeView==='downloads'?downloadSelection:incomingSelection;
 const inboxMedia=f=>f.kind==='image'||f.kind==='video';
 const inboxTypeLabel=f=>f.kind==='package'?(/\.wlsave$/i.test(f.name)?'WL content file · unchecked':'ZIP archive · unchecked'):f.kind==='video'?'Video':'Image';
-const inboxStatus=f=>f.importedAt?'Added to Media':!f.available?'Source missing or changed':f.owned?'Uploaded copy · pending':'Ready to organise';
-async function loadIncomingAdded(){
-  const serial=++incomingLoadSerial,r=await fetch('/api/inbox?view=added&limit=all');const b=await r.json();if(!r.ok)throw Error(b.error||'Could not read incoming files');if(serial!==incomingLoadSerial)return incomingBook||b;incomingBook=b;for(const f of b.items)incomingFileCache.set(f.id,f);
-  const ids=new Set(b.items.map(f=>f.id));incomingSelection=new Set([...incomingSelection].filter(id=>ids.has(id)));return b;
+const inboxStatus=f=>f.kind==='package'&&f.available?'Ready to check':f.importedAt?'Added to Media':!f.available?'Source missing or changed':f.owned?'Uploaded copy · pending':'Ready to organise';
+// Keep only the active page and off-page selections. Browsing through a
+// large Downloads folder must not leave one cached record per visited file.
+function forgetPage(book,keep){
+ for(const f of book?.items||[])if(!keep?.has(f.id))incomingFileCache.delete(f.id);
 }
-function intakeTabsMarkup(){return `<div class="intakeTabs" role="tablist" aria-label="Incoming content"><button role="tab" id="addedContentTab" aria-selected="${intakeView==='added'}" class="${intakeView==='added'?'active':''}">Added content</button><button role="tab" id="downloadsInboxTab" aria-selected="${intakeView==='downloads'}" class="${intakeView==='downloads'?'active':''}">Downloads inbox <span>Optional</span></button></div>`}
-function bindIntakeTabs(){
-  $('#addedContentTab').onclick=()=>{intakeView='added';packageDashboard()};
-  $('#downloadsInboxTab').onclick=()=>{intakeView='downloads';drawDownloadsInbox();refreshDownloads()};
+async function loadIncomingAdded(){
+ const serial=++incomingLoadSerial,r=await fetch('/api/inbox?view=added&limit=all');
+ const b=await r.json();if(!r.ok)throw Error(b.error||'Could not read incoming files');
+ if(serial!==incomingLoadSerial)return incomingBook||b;
+ forgetPage(incomingBook);
+ incomingBook=b;
+ for(const f of b.items)incomingFileCache.set(f.id,f);
+ incomingSelection=new Set([...incomingSelection].filter(id=>incomingFileCache.has(id)));
+ return b;
 }
 function typeOptions(){return [['all','All files'],['package','WL content'],['media','Media']].map(([v,n])=>`<button data-intake-type="${v}" aria-pressed="${intakeType===v}" class="${intakeType===v?'active':''}">${n}</button>`).join('')}
 function bindIntakeType(){
@@ -26,89 +32,130 @@ function incomingThumb(f){
   if(f.kind==='image'&&f.available)return `<img src="/api/inbox/thumb?id=${encodeURIComponent(f.id)}" alt="${esc(f.name)} preview" loading="lazy" data-incoming-image>`;
   return `<div class="packageMissing">${sectionIcon(f.kind==='package'?'packages':'media')}<small>${f.kind==='video'?'Video preview on request':f.kind==='package'?'Inspect before installation':'Preview unavailable'}</small></div>`;
 }
-function incomingCard(f){return `<article class="packageCard incomingCard ${incomingSelected().has(f.id)?'selected':''}"><button class="packageCardOpen" data-open-incoming="${esc(f.id)}"><div class="packageCardPreview sensitive">${incomingThumb(f)}</div><div class="packageCardInfo"><span class="packageBadge ${f.importedAt?'installed':''}">${esc(inboxTypeLabel(f))}</span><b>${esc(f.name)}</b>${f.source?'<small class="packageSource">'+esc(f.source)+'</small>':''}<small>${esc(inboxStatus(f))}</small><span>${bytes(f.size)} · ${date(f.modified)}</span></div></button><div class="incomingCardBottom"><label class="packageCardSelect"><input type="checkbox" data-select-incoming="${esc(f.id)}" ${incomingSelected().has(f.id)?'checked':''} ${f.available?'':'disabled'}> Select</label>${f.kind==='video'&&f.available?`<button data-incoming-preview="${esc(f.id)}" class="quiet">Preview</button>`:''}</div></article>`}
-function bindIncomingCards(){
-  $$('[data-open-incoming]').forEach(b=>b.onclick=()=>showIncomingFile(b.dataset.openIncoming));
-  $$('[data-select-incoming]').forEach(c=>c.onchange=()=>{const set=incomingSelected();c.checked?set.add(c.dataset.selectIncoming):set.delete(c.dataset.selectIncoming);if(intakeView==='added')drawPackageDashboard();else drawDownloadsInbox()});
-  $$('[data-incoming-preview]').forEach(b=>b.onclick=()=>{
+function incomingCard(f){
+ return `<article data-tone="${inboxMedia(f)?'artworks':'other'}" data-kind="${f.kind==='package'?'packages':'media'}" class="packageCard incomingCard ${incomingSelected().has(f.id)?'selected':''}">
+  <label class="packageCardSelect"><input type="checkbox" data-select-incoming="${esc(f.id)}" aria-label="Select ${esc(f.name)}" ${incomingSelected().has(f.id)?'checked':''} ${f.available?'':'disabled'}></label>
+  <button class="packageCardOpen" data-open-incoming="${esc(f.id)}">
+   <div class="packageCardPreview sensitive">${incomingThumb(f)}</div>
+   <div class="packageCardInfo"><b title="${esc(f.name)}">${esc(f.name)}</b><small>${esc(inboxTypeLabel(f))} · ${bytes(f.size)} · ${date(f.modified)}</small></div>
+   <span class="packageBadge ${f.importedAt?'installed':''}">${esc(inboxStatus(f))}</span>${cIcon('chevron-right')}
+  </button>
+  ${f.kind==='video'&&f.available?`<button data-incoming-preview="${esc(f.id)}" class="quiet">Preview</button>`:''}
+ </article>`
+}
+function previewIncomingVideo(b){
     const f=incomingById(b.dataset.incomingPreview);if(!f)return;
     if(!state.videoTools){modal('Video preview needs local video tools','<p>Enable the optional video tools to generate covers. You can still add this file to Media.</p><div class="formactions"><button id="inboxEnableTools">Enable video tools…</button></div>',{label:'Back to inbox',run:returnToInbox});$('#inboxEnableTools').onclick=videoToolsDialog;return}
     const box=b.closest('.packageCard').querySelector('.packageCardPreview'),img=new Image();img.alt=f.name+' preview';b.disabled=true;b.textContent='Loading…';
     img.onload=()=>{box.replaceChildren(img);b.textContent='Preview ready';b.disabled=false};img.onerror=()=>{b.textContent='Retry preview';b.disabled=false;packageMessage('Could not create this video preview. You can still import the file.',true)};img.src='/api/inbox/thumb?id='+encodeURIComponent(f.id)+'&video=1';
-  });
-  $$('[data-incoming-image]').forEach(img=>img.onerror=()=>{img.replaceWith(Object.assign(document.createElement('span'),{textContent:'Preview unavailable'}))});
 }
 function returnToInbox(){if($('#modal').open)$('#modal').close();navigate('packages')}
-function decorateAddedInbox(){
-  $('#content').insertAdjacentHTML('afterbegin',intakeTabsMarkup());bindIntakeTabs();
-  $('#addPackages').textContent='+ Add content…';
-  const queued=incomingBook?.items||[],archives=packageBook?.items||[];
-  $('.packageMetrics').innerHTML=`<span><strong>${archives.length+queued.length}</strong> added content</span><span><strong>${queued.filter(f=>f.available&&!f.importedAt).length}</strong> media pending</span><span><strong>${archives.filter(p=>shelfUsable(p)&&!shelfInstalled(p)).length}</strong> WL content ready</span><span><strong>${bytes(archives.reduce((n,p)=>n+p.size,0))}</strong> stored archives</span>`;
-  $('#packageShelfDrop').innerHTML=`<div>${sectionIcon('packages')}<b>Drop WL content, images or videos here</b></div><span>WL content is collected. Media stays at its source until you choose Move or Copy.</span>`;
-  const media=(incomingBook?.items||[]).filter(f=>(!packageSearch||(f.name+' '+f.path).toLowerCase().includes(packageSearch.toLowerCase()))&&(packageFilter==='all'||packageFilter==='pending'&&f.available&&!f.importedAt||packageFilter==='installed'&&f.importedAt||packageFilter==='problem'&&!f.available));
-  let mixed=[...visiblePackages().map(f=>({kind:'package',id:f.id,added:f.added})),...media];if(intakeType!=='all')mixed=mixed.filter(f=>intakeType==='media'?inboxMedia(f):f.kind===intakeType);mixed.sort((a,b)=>(b.added||'').localeCompare(a.added||''));
-  const size=pageSize;intakeOffset=Math.min(intakeOffset,Math.max(0,Math.floor((mixed.length-1)/size)*size));const shown=mixed.slice(intakeOffset,intakeOffset+size),grid=$('#packageGrid');
-  const packageMarkup=new Map((packageBook?.items||[]).map(p=>[p.id,p]));
-  grid.innerHTML=shown.map(f=>f.kind==='package'?storedPackageCard(packageMarkup.get(f.id)):incomingCard(f)).join('')||`<div class="packageEmpty"><h3>${incomingBook?'No incoming files in this view':'Loading incoming files…'}</h3><p>Drop content here, or connect your everyday Downloads folder in Downloads inbox.</p></div>`;
-  grid.insertAdjacentHTML('beforebegin',`<div class="intakeTools"><div class="intakeTypes" aria-label="File types">${typeOptions()}</div><div class="selectionButtons"><button id="selectIncomingPage">Select all</button><button id="deselectIncomingAll">Deselect all</button><small>on this page</small></div>${intakePageSizeMarkup()}<button id="addSelectedMedia" class="primary" ${incomingSelection.size?'':'hidden'}>Add to Media${incomingSelection.size?' · '+incomingSelection.size:''}</button>${incomingSelection.size?'<button id="clearIncomingSelection">Clear media selection</button><button id="forgetIncomingSelection">Remove from shelf…</button>':''}</div>`);
-  grid.insertAdjacentHTML('afterend',`<div class="intakePagination"><span>${mixed.length?intakeOffset+1:0}–${Math.min(intakeOffset+size,mixed.length)} of ${mixed.length.toLocaleString()} files</span><button id="addedPrevious" ${intakeOffset?'':'disabled'}>Previous</button><button id="addedNext" ${intakeOffset+size<mixed.length?'':'disabled'}>Next</button></div><p class="smallnote">${(incomingBook?.items||[]).length.toLocaleString()} incoming media records. Uploaded copies are marked; other media stays at its original location until imported.</p>`);
-  const selectionBar=document.querySelector('.packageSelectionBar'),tools=document.querySelector('.intakeTools'),metrics=document.querySelector('.packageMetrics'),drop=document.querySelector('#packageShelfDrop');
-  metrics.after(drop);tools.after(selectionBar);if(packageSelection.size)selectionBar.append(document.querySelector('#reviewSelectedPackages'));
-  $('#packageSearch').placeholder='Search content and incoming media';$('#packageSearch').setAttribute('aria-label','Search incoming content');
-  $('#packageSearch').oninput=e=>{const position=e.target.selectionStart;packageSearch=e.target.value;intakeOffset=0;drawPackageDashboard();$('#packageSearch').focus();$('#packageSearch').setSelectionRange(position,position)};
-  $('#selectIncomingPage').onclick=()=>{for(const f of shown){if(f.kind==='package')packageSelection.add(f.id);else if(f.available)incomingSelection.add(f.id)}drawPackageDashboard()};
-  $('#deselectIncomingAll').onclick=()=>{packageSelection.clear();incomingSelection.clear();drawPackageDashboard()};
-  $('#addSelectedMedia').onclick=()=>mediaImportDialog([...incomingSelection]);
-  $('#clearIncomingSelection')?.addEventListener('click',()=>{incomingSelection.clear();drawPackageDashboard()});
-  $('#forgetIncomingSelection')?.addEventListener('click',()=>forgetIncomingDialog([...incomingSelection]));
-  $('#addedPrevious').onclick=()=>{intakeOffset=Math.max(0,intakeOffset-size);drawPackageDashboard()};$('#addedNext').onclick=()=>{intakeOffset+=size;drawPackageDashboard()};
-  $$('[data-open-package]').forEach(b=>b.onclick=()=>showStoredPackage(b.dataset.openPackage));$$('[data-select-package]').forEach(c=>c.onchange=()=>{c.checked?packageSelection.add(c.dataset.selectPackage):packageSelection.delete(c.dataset.selectPackage);drawPackageDashboard()});
-  bindIntakeType();bindIncomingCards();bindIntakePageSize();bindIntakeMarquee('#packageGrid');
-}
+function decorateAddedInbox(){Intake.listing()}
+let downloadRequest=null;
 async function refreshDownloads(){
-  const serial=++inboxSerial;inboxLoading=true;if(intakeView==='downloads'&&page==='packages')drawDownloadsInbox();
+  const serial=++inboxSerial;
+  downloadRequest?.abort();
+  const controller=downloadRequest=new AbortController();
+  inboxLoading=true;
+  if(intakeView==='downloads'&&page==='packages')drawDownloadsInbox();
   try{
-    const params=new URLSearchParams({view:'downloads',type:intakeType,q:packageSearch,offset:String(downloadsOffset),limit:String(pageSize)}),r=await fetch('/api/inbox?'+params),b=await r.json();if(!r.ok)throw Error(b.error||'Could not read Downloads');if(serial!==inboxSerial)return;downloadsBook=b;for(const f of b.items)incomingFileCache.set(f.id,f);
-  }catch(e){if(serial===inboxSerial)packageMessage(e.message,true)}finally{if(serial===inboxSerial){inboxLoading=false;if(page==='packages'&&intakeView==='downloads')drawDownloadsInbox()}}
+    const params=new URLSearchParams({view:'downloads',type:intakeType,q:packageSearch,offset:String(downloadsOffset),limit:String(intakeSize())});
+    const r=await fetch('/api/inbox?'+params,{signal:controller.signal});
+    const b=await r.json();
+    if(!r.ok)throw Error(b.error||'Could not read Downloads');
+    if(serial!==inboxSerial)return;
+    forgetPage(downloadsBook,downloadSelection);
+    downloadsBook=b;
+    if(b.matched<=downloadsOffset&&downloadsOffset>0){
+     downloadsOffset=0;
+     if(b.matched)return refreshDownloads();
+    }
+    for(const f of b.items)incomingFileCache.set(f.id,f);
+  }catch(e){
+   if(serial===inboxSerial&&e.name!=='AbortError'){downloadsBook=null;packageMessage(e.message,true)}
+  }finally{
+   if(serial===inboxSerial){
+    inboxLoading=false;downloadRequest=null;
+    if(page==='packages'&&intakeView==='downloads')drawDownloadsInbox();
+   }
+  }
 }
 function drawDownloadsInbox(){
   if(page!=='packages')return;
-  const b=downloadsBook,configured=!!(b?.folder||incomingBook?.folder),files=b?.items||[],selection=[...downloadSelection].map(incomingById).filter(Boolean),media=selection.filter(inboxMedia),packages=selection.filter(f=>f.kind==='package');
-  $('#pageActions').innerHTML='<button id="installationHistory">Installation history</button><button id="inboxSettings">Downloads folder…</button><button id="refreshInbox">↻ Refresh inbox</button><button id="addPackages" class="primary">+ Add content…</button>';
-  $('#content').innerHTML=`${intakeTabsMarkup()}<div id="packageNotice" class="notice spaced ${packageNotice?.error?'red':'green'}" role="${packageNotice?.error?'alert':'status'}" ${packageNotice?'':'hidden'}>${esc(packageNotice?.message)}</div><div id="packageTransfer" class="packageTransfer panel" ${packageTransfer?'':'hidden'}></div>
-    ${configured?`<div class="inboxFolder panel"><div><b>Everyday downloads</b><p class="path">${esc(b?.folder||incomingBook?.folder)}</p><small>${b?.recursive?'Includes subfolders':'Files directly in this folder'} · Files stay here until you choose an action</small></div><button id="changeInboxFolder">Change folder…</button></div>`:`<section class="inboxWelcome panel">${Mascot.image('pointing')}<div><h2>Your downloads, ready to sort</h2><p>Connect your everyday Downloads folder. WILMA shows supported images, videos and WL content here whenever you open this section.</p><div class="inlinebuttons"><button id="useWindowsDownloads" class="primary">Use Windows Downloads</button><button id="chooseDownloadsFolder">Choose another folder…</button></div><p class="smallnote">Optional. Content storage continues keeping your collected content copies.</p></div></section>`}
+  const b=downloadsBook,configured=!!(b?.folder||incomingBook?.folder);
+  const files=b?.items||[],matched=b?.matched||0;
+  const size=intakeSize()==='all'?Math.max(1,matched):intakeSize(),paged=matched>size;
+  Intake.switchTab('downloads');
+  $('#pageActions').innerHTML='';
+  const activeField=document.activeElement?.id==='inboxSearch',pos=activeField?document.activeElement.selectionStart:0;
+  $('#content').innerHTML=`<section class="intakeDesk">
+    <div id="packageNotice" class="notice spaced ${packageNotice?.error?'red':'green'}" role="${packageNotice?.error?'alert':'status'}" ${packageNotice?'':'hidden'}>${esc(packageNotice?.message)}</div><div id="packageTransfer" class="packageTransfer panel" ${packageTransfer?'':'hidden'}></div>
+    ${configured?`<div class="intakeLine intakeHeadline"><h1>Downloads</h1><button id="changeInboxFolder">Change folder</button><button id="refreshInbox">${cIcon('refresh-cw')} Refresh</button></div>
+    <p class="downloadIntro">Your files stay here. Select archives and choose <b>Check downloads</b> to copy them into <b>Add content</b> for review.</p>
+    <p class="smallnote path">${esc(b?.folder||incomingBook?.folder)} ${b?.recursive?' · Includes subfolders':''}</p>`
+    :`<section class="intakeLanding">${Mascot.image('thinking','intakePortrait')}<div><h1>Browse your downloads</h1><p><b>Add content</b> is for files you pick. <b>Downloads</b> shows a whole folder, including new files each time you open it.</p><p>Choose which archives to add to your queue. Nothing installs automatically.</p><div class="intakeLine"><button id="useWindowsDownloads" class="primary">Use Windows Downloads</button><button id="chooseDownloadsFolder">Choose a folder</button></div></div></section>`}
     ${b?.warning?`<div class="notice red spaced" role="alert">${esc(b.warning)} <button id="retryInbox">Retry</button></div>`:''}
-    <div class="intakeTools"><input id="inboxSearch" type="search" value="${esc(packageSearch)}" placeholder="Search Downloads" aria-label="Search Downloads"><div class="intakeTypes" aria-label="File types">${typeOptions()}</div><button id="selectDownloadsPage" ${files.length?'':'disabled'}>Select all</button><button id="clearDownloadsSelection" ${downloadSelection.size?'':'disabled'}>Deselect all</button></div>
-    <div class="intakeViewControls">${intakePageSizeMarkup()}</div><div class="inboxActions panel"><span>${selection.length} selected</span><button id="importDownloadsMedia" class="primary" ${media.length?'':'disabled'}>Add to Media${media.length?' · '+media.length:''}</button><button id="collectDownloadsPackages" ${packages.length?'':'disabled'}>Inspect / collect content${packages.length?' · '+packages.length:''}</button></div>
-    <div class="notice spaced" role="status" ${inboxLoading?'':'hidden'}><span class="spinner"></span> Checking Downloads filenames and sizes. Library indexing can continue separately.</div>
-    <div id="packageShelfDrop" class="packageShelfDrop"><div>${sectionIcon('packages')}<b>Drop WL content, images or videos to add them</b></div><span>Dropped content appears in Added content. This tab shows the connected Downloads folder.</span></div>
-    <div class="packageGrid" id="inboxGrid">${files.map(incomingCard).join('')||`<div class="packageEmpty"><h3>${inboxLoading?'Checking your Downloads folder…':configured?'No supported downloads in this view':'Connect a folder to see its downloads'}</h3><p>${configured?'Try another filter or refresh after a download finishes. Unfinished downloads and unrelated file types are skipped.':'You can still drop content into Added content without connecting a Downloads folder.'}</p></div>`}</div>
-    <div class="intakePagination"><span>${b?.matched?downloadsOffset+1:0}–${Math.min(downloadsOffset+pageSize,b?.matched||0)} of ${(b?.matched||0).toLocaleString()} matching files</span><button id="downloadsPrevious" ${downloadsOffset?'':'disabled'}>Previous</button><button id="downloadsNext" ${downloadsOffset+pageSize<(b?.matched||0)?'':'disabled'}>Next</button></div><p class="smallnote">Listing files does not install, move, copy or deeply analyse them. Video covers are generated only when you request a preview.</p>`;
-  bindIntakeTabs();bindIntakeType();bindIncomingCards();drawPackageTransfer();
-  $('#installationHistory').onclick=showInstallHistory;$('#addPackages').onclick=chooseInstallFiles;$('#inboxSettings').onclick=inboxFolderDialog;$('#changeInboxFolder')?.addEventListener('click',inboxFolderDialog);$('#chooseDownloadsFolder')?.addEventListener('click',inboxFolderDialog);
-  $('#useWindowsDownloads')?.addEventListener('click',()=>packageAction(async()=>{await api('inboxdefault');await loadIncomingAdded();await refreshDownloads()}));
-  $('#refreshInbox').onclick=refreshDownloads;$('#retryInbox')?.addEventListener('click',refreshDownloads);
-  let searchTimer;$('#inboxSearch').oninput=e=>{packageSearch=e.target.value;clearTimeout(searchTimer);searchTimer=setTimeout(()=>{downloadsOffset=0;refreshDownloads()},300)};
-  $('#selectDownloadsPage').onclick=()=>{for(const f of files)if(f.available)downloadSelection.add(f.id);drawDownloadsInbox()};$('#clearDownloadsSelection').onclick=()=>{downloadSelection.clear();drawDownloadsInbox()};
-  $('#importDownloadsMedia').onclick=()=>mediaImportDialog(media.map(f=>f.id));$('#collectDownloadsPackages').onclick=()=>collectInboxPackages(packages.map(f=>f.id));
-  $('#downloadsPrevious').onclick=()=>{downloadsOffset=Math.max(0,downloadsOffset-pageSize);refreshDownloads()};$('#downloadsNext').onclick=()=>{downloadsOffset+=pageSize;refreshDownloads()};
- bindIntakePageSize();bindIntakeMarquee('#inboxGrid');Tutorial.refresh();
+    ${configured?`
+    <div class="intakeLine intakeSearch"><input id="inboxSearch" type="search" value="${esc(packageSearch)}" placeholder="Search Downloads" aria-label="Search Downloads"><div class="intakeTypes" aria-label="File types">${typeOptions()}</div></div>
+    ${intakePageSizeMarkup()}
+    <div class="intakeLine intakeActions" id="downloadActions"></div>
+    ${inboxLoading?'<p role="status" class="intakeReading">Reading downloads…</p>':Intake.gridMarkup('inboxGrid')}
+    ${!inboxLoading&&paged?`<div class="intakeLine intakeFoot"><span>${downloadsOffset+1}–${downloadsOffset+files.length} of ${matched.toLocaleString()} files</span><button id="downloadsPrevious" ${downloadsOffset?'':'disabled'}>Previous</button><button id="downloadsNext" ${downloadsOffset+size<matched?'':'disabled'}>Next</button></div>`:''}`:''}</section>`;
+  drawPackageTransfer();
+  $('#changeInboxFolder')?.addEventListener('click',inboxFolderDialog);$('#chooseDownloadsFolder')?.addEventListener('click',inboxFolderDialog);
+  $('#useWindowsDownloads')?.addEventListener('click',()=>packageAction(async()=>{await api('inboxdefault');forgetPage(downloadsBook);for(const id of downloadSelection)incomingFileCache.delete(id);downloadSelection.clear();downloadsOffset=0;downloadsBook=null;await loadIncomingAdded();await refreshDownloads()}));
+  $('#refreshInbox')?.addEventListener('click',()=>{packageNotice=null;refreshDownloads()});$('#retryInbox')?.addEventListener('click',refreshDownloads);
+  Tutorial.refresh();
+  if(!configured)return;
+  bindIntakeType();
+  if(activeField){$('#inboxSearch').focus({preventScroll:true});$('#inboxSearch').setSelectionRange(pos,pos)}
+  let searchTimer;$('#inboxSearch').oninput=e=>{
+   const field=e.target;
+   packageSearch=field.value;clearTimeout(searchTimer);
+   searchTimer=setTimeout(()=>{if(page==='packages'&&intakeView==='downloads'&&packageSearch===field.value){downloadsOffset=0;refreshDownloads()}},300);
+  };
+  if(inboxLoading){bindIntakePageSize();return}
+  function actions(){
+   const selection=[...downloadSelection].map(incomingById).filter(Boolean);
+   const media=selection.filter(inboxMedia),packages=selection.filter(f=>f.kind==='package');
+   const unseen=selection.length-files.filter(f=>downloadSelection.has(f.id)).length;
+   const count=selection.length?selection.length+' selected'+(unseen>0?' · '+unseen+' off page':''):paged?(downloadsOffset+1)+'–'+(downloadsOffset+files.length)+' of '+matched.toLocaleString():matched+' '+(matched===1?'file':'files');
+   $('#downloadActions').innerHTML=`<span class="intakeCount" aria-live="polite">${count}</span>
+    <button id="selectDownloadsPage" class="intakeText" ${files.length?'':'disabled'}>${paged?'Select page':'Select all'}</button>
+    <button id="clearDownloadsSelection" class="intakeText" ${selection.length?'':'hidden'}>Clear</button>
+    <button id="importDownloadsMedia" class="primary" ${media.length?'':'hidden'}>Add to Media · ${media.length}</button>
+    <button id="collectDownloadsPackages" class="primary" ${packages.length?'':'hidden'}>Check downloads · ${packages.length}</button>`;
+   $('#selectDownloadsPage').onclick=()=>{for(const f of files)if(f.available)downloadSelection.add(f.id);Intake.syncChecks('#inboxGrid');actions()};
+   $('#clearDownloadsSelection').onclick=()=>{
+    for(const id of downloadSelection)incomingFileCache.delete(id);
+    downloadSelection.clear();
+    for(const f of files)incomingFileCache.set(f.id,f);
+    Intake.syncChecks('#inboxGrid');actions();
+   };
+   $('#importDownloadsMedia').onclick=()=>mediaImportDialog(media.map(f=>f.id));$('#collectDownloadsPackages').onclick=()=>collectInboxPackages(packages.map(f=>f.id));
+  }
+  actions();
+  if(paged){
+   const turn=n=>{downloadsOffset=n;refreshDownloads();$('.intakeDesk').scrollIntoView({block:'start'})};
+   $('#downloadsPrevious').onclick=()=>turn(Math.max(0,downloadsOffset-size));$('#downloadsNext').onclick=()=>turn(downloadsOffset+size);
+  }
+  Intake.mountRows('#inboxGrid',files,incomingCard,'No matching downloads. Try a different filter or refresh the folder.',actions);
 }
 function inboxFolderDialog(){
   const b=downloadsBook||incomingBook;
-  modal('Downloads inbox folder',`<p>Connect the folder you use for everyday downloads. WILMA checks it when you open Downloads inbox; nothing is moved automatically.</p><div class="fields spaced"><label>Downloads folder<div class="fieldrow"><input id="downloadsFolder" value="${esc(b?.folder||'')}" placeholder="Choose an existing folder"><button id="browseDownloads">Browse…</button></div></label><label class="checklabel"><input id="downloadsRecursive" type="checkbox" ${b?.recursive?'checked':''}> Include subfolders</label></div><p class="smallnote spaced">Leave subfolders off for the quickest check. Game folders, Media libraries and Content storage stay separate.</p><div id="inboxFolderError" class="notice red spaced" role="alert" hidden></div><div class="formactions"><button id="defaultDownloads">Use Windows Downloads</button>${b?.folder?'<button id="disconnectDownloads">Disconnect inbox</button>':''}<button id="saveDownloads" class="primary">Use this folder</button></div>`,{label:'Back to inbox',run:returnToInbox});
+  modal('Downloads inbox folder',`<p>Connect the folder you use for everyday downloads. WILMA reads this folder when you open Downloads. Files stay where they are.</p><div class="fields spaced"><label>Downloads folder<div class="fieldrow"><input id="downloadsFolder" value="${esc(b?.folder||'')}" placeholder="Choose an existing folder"><button id="browseDownloads">Browse…</button></div></label><label class="checklabel"><input id="downloadsRecursive" type="checkbox" ${b?.recursive?'checked':''}> Include subfolders</label></div><p class="smallnote spaced">Leave subfolders off for the quickest check. Game folders, Media libraries and Content storage stay separate.</p><div id="inboxFolderError" class="notice red spaced" role="alert" hidden></div><div class="formactions"><button id="defaultDownloads">Use Windows Downloads</button>${b?.folder?'<button id="disconnectDownloads">Disconnect inbox</button>':''}<button id="saveDownloads" class="primary">Use this folder</button></div>`,{label:'Back to inbox',run:returnToInbox});
   $('#browseDownloads').onclick=()=>attempt(async()=>{const r=await api('pick');if(r.path)$('#downloadsFolder').value=r.path});
-  const save=async(action,path)=>{try{await api(action,{path,assets:$('#downloadsRecursive').checked});downloadSelection.clear();downloadsOffset=0;await loadIncomingAdded();$('#modal').close();await refreshDownloads()}catch(e){$('#inboxFolderError').hidden=false;$('#inboxFolderError').textContent=e.message}};
+  const save=async(action,path)=>{try{await api(action,{path,assets:$('#downloadsRecursive').checked});forgetPage(downloadsBook);for(const id of downloadSelection)incomingFileCache.delete(id);downloadSelection.clear();downloadsOffset=0;downloadsBook=null;packageSearch='';intakeType='all';packageNotice=null;await loadIncomingAdded();$('#modal').close();await refreshDownloads()}catch(e){$('#inboxFolderError').hidden=false;$('#inboxFolderError').textContent=e.message}};
   $('#saveDownloads').onclick=()=>save('inboxfolder',$('#downloadsFolder').value);$('#defaultDownloads').onclick=()=>save('inboxdefault');$('#disconnectDownloads')?.addEventListener('click',()=>save('inboxfolder',''));
 }
 function showIncomingFile(id){
   const f=incomingById(id);if(!f)return;
-  modal(f.name,`<div class="incomingDetail sensitive">${f.available&&f.kind==='image'?`<img src="/api/inbox/file?id=${encodeURIComponent(id)}" alt="${esc(f.name)}">`:f.available&&f.kind==='video'?`<video controls preload="metadata" src="/api/inbox/file?id=${encodeURIComponent(id)}"></video>`:sectionIcon(f.kind==='package'?'packages':'media')}</div><p class="spaced"><b>${esc(inboxTypeLabel(f))}</b> · ${bytes(f.size)} · ${esc(inboxStatus(f))}</p><pre>${esc(f.path)}</pre>${f.importedAt?`<div class="notice green spaced">Previously added to Media:<br>${esc(f.importedRoot+'/'+f.importedPath)}</div>`:''}${f.owned?'<div class="notice spaced">This is a temporary uploaded copy. Moving it into Media clears that copy; your original in Explorer stays where it is.</div>':''}${f.kind==='package'?'<p class="spaced">WILMA checks whether this archive contains supported WL content before offering installation. Ordinary ZIP downloads may be unsupported.</p>':''}<div class="formactions"><button id="revealIncoming" ${f.available?'':'disabled'}>Show in Explorer</button><button id="actIncoming" class="primary" ${f.available?'':'disabled'}>${f.kind==='package'?'Inspect import':'Add to Media…'}</button></div>`,{label:'Back to inbox',run:returnToInbox});
+  modal(f.name,`<div class="incomingDetail sensitive">${f.available&&f.kind==='image'?`<img src="/api/inbox/file?id=${encodeURIComponent(id)}" alt="${esc(f.name)}">`:f.available&&f.kind==='video'?`<video controls preload="metadata" src="/api/inbox/file?id=${encodeURIComponent(id)}"></video>`:sectionIcon(f.kind==='package'?'packages':'media')}</div><p class="spaced"><b>${esc(inboxTypeLabel(f))}</b> · ${bytes(f.size)} · ${esc(inboxStatus(f))}</p><pre>${esc(f.path)}</pre>${f.importedAt?`<div class="notice green spaced">Previously added to Media:<br>${esc(f.importedRoot+'/'+f.importedPath)}</div>`:''}${f.owned?'<div class="notice spaced">This is a temporary uploaded copy. Moving it into Media clears that copy; your original in Explorer stays where it is.</div>':''}${f.kind==='package'?'<p class="spaced">WILMA checks the archive for Wild Life content before installation.</p>':''}<div class="formactions"><button id="revealIncoming" ${f.available?'':'disabled'}>Show in Explorer</button><button id="actIncoming" class="primary" ${f.available?'':'disabled'}>${f.kind==='package'?'Inspect import':'Add to Media…'}</button></div>`,{label:'Back to inbox',run:returnToInbox});
   $('#revealIncoming').onclick=()=>attempt(()=>api('inboxreveal',{id}));$('#actIncoming').onclick=()=>f.kind==='package'?collectInboxPackages([id],'inspect'):mediaImportDialog([id]);
 }
 function forgetIncomingDialog(ids){
   const uploaded=ids.some(id=>incomingById(id)?.owned&&incomingById(id)?.available);
-  modal('Remove incoming records',`<p>Remove ${ids.length} media records from Added content. Files in Explorer and imported Media files keep their locations.</p>${uploaded?'<label class="checklabel spaced"><input id="deleteUploadedCopies" type="checkbox"> Also delete WILMA’s temporary uploaded copies. My Explorer originals stay in place.</label>':''}<div class="formactions"><button id="forgetIncoming" class="primary" ${uploaded?'disabled':''}>Remove records</button></div>`,{label:'Back to inbox',run:returnToInbox});
+  modal('Remove incoming records',`<p>Remove ${ids.length} media records from Add content. Files in Explorer and imported Media files keep their locations.</p>${uploaded?'<label class="checklabel spaced"><input id="deleteUploadedCopies" type="checkbox"> Also delete WILMA’s temporary uploaded copies. My Explorer originals stay in place.</label>':''}<div class="formactions"><button id="forgetIncoming" class="primary" ${uploaded?'disabled':''}>Remove records</button></div>`,{label:'Back to inbox',run:returnToInbox});
   $('#deleteUploadedCopies')?.addEventListener('change',e=>$('#forgetIncoming').disabled=!e.target.checked);
   $('#forgetIncoming').onclick=()=>attempt(async()=>{await api('inboxforget',{ids,assets:!!$('#deleteUploadedCopies')?.checked});incomingSelection.clear();await loadIncomingAdded();$('#modal').close();drawPackageDashboard()});
 }
@@ -152,7 +199,7 @@ function inboxReport(j){
       const next=inboxNext?.id===j.id?inboxNext:null;inboxNext=null;
       if(next?.intent==='inspect'&&Object.keys(r.unsupported||{}).length){const [name,reason]=Object.entries(r.unsupported)[0];modal(name.replace(/\.[^.]+$/,''),`<span class="packageBadge">Unsupported WL content</span><div class="notice spaced">${esc(reason)}</div><p class="spaced">This archive stays in Downloads. No content copy was stored and nothing was installed.</p>`,{label:'Back to inbox',run:returnToInbox});return}
       if(next?.intent==='inspect'&&r.packages?.length===1){showStoredPackage(r.packages[0]);return}
-      packageSelection=new Set(r.packages||[]);intakeView='added';navigate('packages');$('#modal').close();packageMessage((r.packages?.length||0)+' packages collected · '+(r.ids?.length||0)+' media files queued.'+(r.warnings?.length?' '+r.warnings.join(' '):''),!!r.warnings?.length);return;
+      packageSelection=new Set(r.packages||[]);incomingSelection.clear();downloadSelection.clear();intakeOffset=0;intakeType='all';packageSearch='';packageFilter='all';intakeView='added';navigate('packages');$('#modal').close();packageMessage((r.packages?.length||0)+' packages collected · '+(r.ids?.length||0)+' media files queued.'+(r.warnings?.length?' '+r.warnings.join(' '):''),!!r.warnings?.length);return;
     }
     incomingSelection.clear();downloadSelection.clear();
     if(j.kind==='mediaimportundo'){modal('Media import undone',`<div class="notice green">${r.count} imported files restored or removed from Media. Your saved analysis for other files was preserved.</div><div class="formactions"><button id="doneMediaUndo">Done</button></div>`);$('#doneMediaUndo').onclick=()=>$('#modal').close();if(intakeView==='downloads')refreshDownloads();return}
@@ -176,15 +223,21 @@ function nativeIncomingPathChunk(files){
   return new Promise((resolve,reject)=>{const id='wilma-intake:'+crypto.randomUUID(),listener=e=>{if(e.data?.wilmaFilePaths!==id)return;cleanup();e.data.error?reject(Error(e.data.error)):resolve(e.data.paths)};const timer=setTimeout(()=>{cleanup();reject(Error('Could not read Explorer file locations. Open Downloads inbox and connect their folder, or update Microsoft WebView2 Runtime.'))},10000);function cleanup(){clearTimeout(timer);bridge.removeEventListener('message',listener)};bridge.addEventListener('message',listener);try{bridge.postMessageWithAdditionalObjects(id,files)}catch(e){cleanup();reject(e)}});
 }
 async function addIncomingFiles(incoming){
-  const files=[...incoming];if(!files.length)return;openInstaller();
+  const files=[...incoming];if(!files.length)return;intakeView='added';packageSearch='';intakeType='all';packageFilter='all';intakeOffset=0;packageNotice=null;openInstaller();
   if(installUploadXHR||incomingAddRunning){packageMessage('A collection is already running. Add these files when it finishes.',true);return}
   const supported=files.filter(f=>/\.(wlsave|zip|png|jpe?g|gif|webp|bmp|mp4|webm|mov|m4v|mkv|avi)$/i.test(f.name)),packages=supported.filter(f=>/\.(wlsave|zip)$/i.test(f.name)),media=supported.filter(f=>!(/\.(wlsave|zip)$/i).test(f.name));
   if(!supported.length){packageMessage('Drop WL content, supported images or videos. Unfinished downloads and other file types are skipped.',true);return}
-  incomingAddRunning=true;packageTransferCancelled=false;intakeView='added';drawPackageDashboard();let mediaCount=0,queuedIds=[],warnings=[];
+  incomingAddRunning=true;packageTransferCancelled=false;intakeView='added';packageSelection.clear();incomingSelection.clear();drawPackageDashboard();let mediaCount=0,queuedIds=[],warnings=[];
   try{
     if(media.length){
       packageTransfer={label:'Queuing '+media.length+' media files',done:0,total:media.length,message:'Reading file locations. Originals stay in place.'};drawPackageTransfer();
-      const paths=await nativeIncomingPaths(media);
+      let paths
+      try{paths=await nativeIncomingPaths(media)}catch(e){
+       if(packageTransferCancelled)throw e;
+       if(!/postMessageWithAdditionalObjects|additional File object|not a file on the disk/i.test(e.message))throw e;
+       paths=null;
+       warnings.push('Windows did not share the original paths. Media was queued as local copies. The originals will stay in place.')
+      }
       if(paths){
         for(let i=0;i<paths.length;i+=200){
           if(packageTransferCancelled)throw Error('Collection cancelled. Completed files stay queued.');
@@ -193,15 +246,16 @@ async function addIncomingFiles(incoming){
           mediaCount=queuedIds.length;packageTransfer={label:'Queuing media files',done:Math.min(i+200,paths.length),total:paths.length,message:mediaCount+' files queued. Originals stay in place.'};drawPackageTransfer();
         }
       }
-      else {const result=await uploadIncomingMedia(media);mediaCount=result.ids.length;queuedIds=result.ids}
+      else {try{const result=await uploadIncomingMedia(media);mediaCount=result.ids.length;queuedIds=result.ids}
+      catch(e){if(packageTransferCancelled)throw e;throw Error(e.message+' Save the files to disk, extract them from any ZIP, and choose them from Add content or connect their folder in Downloads inbox. Check for already queued copies before retrying.')}}
     }
     if(packageTransferCancelled)throw Error('Collection cancelled. Completed files stay queued.');
     if(packages.length){const result=await uploadInstallFiles(packages);if(!result)throw Error(packageNotice?.message||'Some WL content could not be collected. Completed media stays queued.')}
     await loadIncomingAdded();await loadPackages();incomingSelection=new Set(queuedIds);if(page==='packages')drawPackageDashboard();
-    packageMessage(`${mediaCount} media files queued${packages.length?' · '+packages.length+' packages processed':''}. ${mediaCount?'Select Add to Media to choose their destination.':''}${supported.length!==files.length?' Unsupported file types were skipped.':''}${warnings.length?' '+warnings.join(' '):''}`,!!warnings.length);
+    if(supported.length!==files.length||warnings.length)packageMessage([supported.length!==files.length?'Unsupported file types were skipped.':'',...warnings].filter(Boolean).join(' '),true);
   }catch(e){await loadIncomingAdded().catch(()=>{});if(page==='packages')drawPackageDashboard();packageMessage(e.message,true)}
   finally{incomingAddRunning=false;packageTransfer=null;drawPackageTransfer();updatePackageReadiness();}
 }
 function uploadIncomingMedia(files){
-  return new Promise((resolve,reject)=>{const xhr=new XMLHttpRequest();installUploadXHR=xhr;const form=new FormData();files.forEach(f=>form.append('media',f,f.name));packageTransfer={label:'Adding uploaded media copies',total:1,done:0,message:'This view uploads temporary copies. Your Explorer originals stay in place.'};drawPackageTransfer();xhr.open('POST','/api/inbox/upload');xhr.timeout=0;xhr.upload.onprogress=e=>{packageTransfer={label:'Adding uploaded media copies',done:e.loaded,total:e.total||e.loaded||1,message:bytes(e.loaded)+' copied to WILMA temporary storage'};drawPackageTransfer()};const finish=(error,result)=>{installUploadXHR=null;packageTransfer=null;drawPackageTransfer();error?reject(error):resolve(result)};xhr.onload=()=>{let b;try{b=JSON.parse(xhr.responseText)}catch{finish(Error('Could not read the upload result. Reopen Added content to check completed files.'));return}xhr.status>=200&&xhr.status<300?finish(null,b):finish(Error(b.error||'Media upload failed'))};xhr.onerror=()=>finish(Error('Media upload failed. Completed copies stay in Added content.'));xhr.onabort=()=>finish(Error('Upload cancelled. Completed copies stay in Added content.'));xhr.ontimeout=()=>finish(Error('Upload took too long. Connect the source folder through Downloads inbox for large files.'));xhr.send(form)});
+  return new Promise((resolve,reject)=>{const xhr=new XMLHttpRequest();installUploadXHR=xhr;const form=new FormData();files.forEach(f=>form.append('media',f,f.name));packageTransfer={label:'Adding uploaded media copies',total:1,done:0,message:'This view uploads temporary copies. Your Explorer originals stay in place.'};drawPackageTransfer();xhr.open('POST','/api/inbox/upload');xhr.timeout=0;xhr.upload.onprogress=e=>{packageTransfer={label:'Adding uploaded media copies',done:e.loaded,total:e.total||e.loaded||1,message:bytes(e.loaded)+' copied to WILMA temporary storage'};drawPackageTransfer()};const finish=(error,result)=>{installUploadXHR=null;packageTransfer=null;drawPackageTransfer();error?reject(error):resolve(result)};xhr.onload=()=>{let b;try{b=JSON.parse(xhr.responseText)}catch{finish(Error('Could not read the upload result. Reopen Add content to check completed files.'));return}xhr.status>=200&&xhr.status<300?finish(null,b):finish(Error(b.error||'Media upload failed'))};xhr.onerror=()=>finish(Error('Media upload failed. Completed copies stay in Add content.'));xhr.onabort=()=>finish(Error('Upload cancelled. Completed copies stay in Add content.'));xhr.ontimeout=()=>finish(Error('Upload took too long. Connect the source folder through Downloads inbox for large files.'));xhr.send(form)});
 }

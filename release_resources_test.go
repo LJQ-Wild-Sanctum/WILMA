@@ -94,7 +94,7 @@ func TestBuiltWindowsReleaseResources(t *testing.T) {
 		t.Fatal(e)
 	}
 	manifest, e := r.leaf(manifestRef)
-	if e != nil || !strings.Contains(string(manifest), `version="`+wilmaVersion+`.0"`) {
+	if e != nil || !strings.Contains(string(manifest), `version="`+strings.SplitN(wilmaVersion, "-", 2)[0]+`.0"`) {
 		t.Fatal("wrong manifest version", e)
 	}
 	verRef, e := r.child(0, 16)
@@ -110,7 +110,7 @@ func TestBuiltWindowsReleaseResources(t *testing.T) {
 		t.Fatal("no fixed version")
 	}
 	v := version[pos:]
-	parts := strings.Split(wilmaVersion, ".")
+	parts := strings.Split(strings.SplitN(wilmaVersion, "-", 2)[0], ".")
 	if len(parts) != 3 {
 		t.Fatal("invalid runtime version")
 	}

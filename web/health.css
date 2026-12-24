@@ -1,0 +1,85 @@
+/* Workshop / one paperless page. Colour conveys emphasis only. */
+.healthDesk{container:health / inline-size;min-width:0;color:var(--ink,#fff1dc)}
+.healthDesk .wsHead{margin:0 0 15px}
+#workArea .healthDesk .wsHead h1{font:600 28px/1.26 Lora,serif;margin:0}
+.healthActions,.healthActions button,.healthAll,#healthFirst{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.healthActions button:not(.primary),.healthNotes summary{color:var(--muted);background:none;border-color:transparent;box-shadow:none}
+.healthActions button:not(.primary):hover,.healthNotes summary:hover{color:var(--ink,#fff1dc);background:#402318}
+.healthActions button.primary{min-height:40px;padding-inline:20px}
+#healthSummary{display:flex;flex-wrap:wrap;align-items:center;gap:7px 10px;font-size:15px;line-height:1.55;color:var(--muted)}
+#healthSummary>.ci{color:var(--violet,#d4adff)}
+#healthSummary:focus{outline:none}
+#healthSummary:focus-visible{outline:2px solid var(--violet,#d4adff);outline-offset:3px}
+#healthFirst,.healthAll{color:var(--orange,#ffa354);box-shadow:none;min-height:32px;background:none;border:0;padding:4px 0;border-radius:4px;font-size:14px}
+#healthFirst:hover,.healthAll:hover{color:#ffd191;text-decoration:underline}
+.healthStorage{margin:23px 0 32px;padding:22px 24px;min-width:0;display:grid;align-items:center;grid-template-columns:auto minmax(0,1fr);gap:clamp(24px,5%,62px);background:#361e12;border-inline-start:3px solid #ab5a29}
+.healthTotal{display:grid;gap:2px;color:var(--muted);font-size:13px}
+.healthTotal strong{font:600 26px/1.22 Lora,serif;color:#ffddad;font-variant-numeric:tabular-nums}
+.healthStorage .opBar{height:9px;border-radius:1px;margin:0 0 12px;gap:1px}
+.healthStorage .opLegend{justify-content:flex-start;column-gap:24px;margin:0}
+.healthStorage .opLegend strong{font-weight:600;color:#fff4e2}
+.healthStorage .opLegend i{border-radius:1px}
+.healthStorage .op0{background:#ff9e50}
+.healthStorage .op1{background:#d9adf8}
+.healthStorage .op2{background:#8ac8c3}
+.healthColumns{display:grid;grid-template-columns:minmax(0,1.36fr) minmax(0,1fr);gap:clamp(32px,5%,68px)}
+.healthColumns>div{min-width:0}
+.healthColumns>div:only-child{grid-column:1/-1}
+.healthColumns h2{margin:0 0 12px;padding:0 0 10px;font:600 20px/1.3 Lora,serif;border-bottom:1px solid var(--line)}
+.healthColumns button.healthRow,.healthColumns button.healthFolder{display:grid;width:100%;margin:0;box-shadow:none;border:0;border-bottom:1px solid #493020;border-radius:0;text-align:left;padding:13px 5px;align-items:center;min-height:54px;background:none;color:var(--ink,#fff1dc);line-height:1.3;font-size:15px;font-weight:400}
+.healthColumns .healthRow{grid-template-columns:auto 1fr auto auto;gap:10px}
+.healthRow b,.healthFolder b{font-variant-numeric:tabular-nums;font-weight:600;font-size:14px;white-space:nowrap;color:var(--muted)}
+.healthRow .ci{color:var(--orange,#ffa354);width:18px;height:18px}
+.healthRow .ci:last-child{width:15px;color:var(--muted)}
+.healthRow.warn b,.healthRow.warn .ci:first-child{color:#ffb38b}
+.healthColumns button.healthFolder{position:relative;grid-template-columns:1fr auto;gap:10px}
+.healthFolder span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.healthFolder i{height:2px;position:absolute;inset:auto auto -1px 0;background:#ce793b}
+.healthColumns button.healthFolder:hover,.healthColumns button.healthRow:hover{background:#442719;color:white}
+.healthTop .healthAll{margin-top:11px}
+.healthNotes{margin:30px 0 14px;display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}
+#content .healthNotes details{background:none;margin:0;border:0;padding:0;min-width:0}
+#content .healthNotes summary{font-size:14px;font-weight:400;line-height:1.4;padding:7px 8px;cursor:pointer}
+#content .healthNotes details[open]{flex:1 1 100%;max-width:760px;padding:10px 14px;background:var(--paper,#2c1c15);border-left:2px solid var(--violet,#d4adff)}
+#content .healthNotes details[open] summary{font-weight:600;color:var(--violet,#d4adff)}
+.healthNotes details p{margin:8px;color:#ead6cb;font-size:14px}
+.healthNotes .inlinebuttons{padding:8px}
+.healthDesk .wsPairTop{margin-top:10px;padding-bottom:15px}
+.healthDesk .wsPairTop>p{margin:12px 0}
+.healthDesk #wsPanel .cFile{background:none;box-shadow:none;border-width:0 0 1px;border-radius:0;margin:0;padding:12px 8px;min-height:54px}
+.healthDesk #wsPanel .cFile:hover{background:#402217}
+.healthDesk .wsStarter{border-left:3px solid #ab5a29;margin:20px 0;background:var(--paper,#2c1c15);padding:22px 26px}
+.healthDesk .wsStarter p{margin:0 0 16px}
+.healthDesk .cRail{display:flex;justify-content:flex-end;align-items:center;gap:10px}
+.wsTally{color:var(--muted);margin-right:auto;font-variant-numeric:tabular-nums}
+.healthDesk #wsPanel .cPages:has([data-prev]:disabled):has([data-next]:disabled){display:none}
+.healthDesk #wsPanel .cRail input{width:min(300px,100%)}
+.healthDesk .opActions #wsPass:disabled{background:var(--paper,#2c1c15);color:var(--muted)}
+.healthDesk .opActions #wsPickSubset:not(:disabled){background:var(--orange,#ffa354);color:#28160e}
+@container health (max-width:830px){
+ .healthColumns{grid-template-columns:minmax(0,1fr);gap:24px}
+ .healthStorage{padding:16px;margin:18px 0 24px}
+ .healthStorage .opLegend{column-gap:16px}
+ .healthStorage .opLegend span{font-size:13px;gap:5px}
+ .healthColumns button.healthRow,.healthColumns button.healthFolder{min-height:46px;padding:10px 4px}
+}
+@container health (max-width:620px){
+ .healthStorage{grid-template-columns:minmax(0,1fr);gap:14px}
+ .healthTotal{display:flex;align-items:baseline;gap:8px}
+ .healthTotal strong{font-size:21px}
+ .healthColumns .healthRow{grid-template-columns:auto 1fr auto;gap:3px 8px}
+ .healthRow b{grid-column:2;white-space:normal}
+ .healthRow .ci:last-child{grid-row:1/3;grid-column:3}
+ .healthRow .ci:first-child{grid-row:1/3}
+ .healthDesk .wsHead{gap:7px}
+ .healthActions button{font-size:13px;padding:6px 9px}
+ .healthActions button.primary{min-height:34px;padding-inline:13px}
+ .healthDesk .cRail{justify-content:flex-start}
+ .healthDesk #wsPanel .cRail input{width:100%}
+}
+#wsIssues details{margin:8px 0;overflow-wrap:anywhere}
+#wsIssues summary{line-height:1.55;cursor:pointer}
+#wsIssues summary small{margin-left:10px;font-weight:400;color:var(--muted)}
+#wsIssues .wsIssueBody h3{margin:12px 0 4px;color:var(--violet,#d4adff);font:600 14px DM,sans-serif}
+#wsIssues button[data-ws-detail]{display:flex;align-items:center;justify-content:space-between;width:100%;text-align:left;overflow-wrap:anywhere;white-space:normal;margin:3px 0;font-size:14px}
+#wsIssues .cPages:has([data-prev]:disabled):has([data-next]:disabled),#opList .cPages:has([data-prev]:disabled):has([data-next]:disabled){display:none}

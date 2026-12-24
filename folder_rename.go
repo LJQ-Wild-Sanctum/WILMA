@@ -20,6 +20,10 @@ type FolderChange struct {
 	From     string `json:"from"`
 	To       string `json:"to"`
 	Manifest string `json:"manifest"`
+	// The move preview is valid only for this scan and this exact parent.
+	// Undo after a restart still uses the persisted manifest and checksums.
+	generation        string
+	destinationParent os.FileInfo
 }
 type folderEntry struct {
 	Path      string
@@ -88,14 +92,14 @@ func folderManifest(ctx context.Context, root, rel string) ([]folderEntry, strin
 			return e
 		}
 		if info.Mode()&os.ModeSymlink != 0 || (!info.IsDir() && !info.Mode().IsRegular()) {
-			return errors.New("This folder contains a link or special file. Rename was blocked")
+			return errors.New("This folder contains a link or special file. The operation was blocked")
 		}
 		child, e := filepath.Rel(base, path)
 		if e != nil {
 			return e
 		}
 		if len(entries) >= 100000 {
-			return errors.New("This folder contains over 100,000 entries. Rename a smaller subfolder")
+			return errors.New("This folder contains over 100,000 entries. Choose a smaller subfolder")
 		}
 		entry := folderEntry{Path: filepath.ToSlash(child), Directory: info.IsDir()}
 		if !info.IsDir() {
@@ -132,12 +136,25 @@ func folderMetadata(cfg Config, kind, root, rel string) (map[string]Meta, map[st
 	}
 	return metadata, covers
 }
+
+// On Windows, Lstat may defer resolving the file ID until SameFile is called.
+// Capture the ID through an open handle so we compare against the reviewed
+// folder even if another directory takes its place before confirmation.
+func folderParentSnapshot(dest string) (os.FileInfo, error) {
+	parent, err := os.Open(filepath.Dir(dest))
+	if err != nil {
+		return nil, err
+	}
+	defer parent.Close()
+	return parent.Stat()
+}
+
 func (s *Studio) folderRenameContext(ctx context.Context, kind, from, name string, progress func(int, int, string) error) (Plan, error) {
 	return s.folderChangeContext(ctx, kind, from, name, "folderrename", progress)
 }
 func (s *Studio) folderChangeContext(ctx context.Context, kind, from, name, action string, progress func(int, int, string) error) (Plan, error) {
 	if !editableFolder(kind, from) {
-		return Plan{}, errors.New("Only player-created subfolders can be renamed. Game root folders are protected")
+		return Plan{}, errors.New("Only player-created subfolders can be changed. Game root folders are protected")
 	}
 	id := uid()
 	to := filepath.ToSlash(filepath.Join(filepath.Dir(from), name))
@@ -153,21 +170,28 @@ func (s *Studio) folderChangeContext(ctx context.Context, kind, from, name, acti
 		to = ".wlstudio-recovery/folders/" + id
 	}
 	if action != "foldertrash" && (!editableFolder(kind, to) || strings.EqualFold(from, to) || strings.HasPrefix(strings.ToLower(to), strings.ToLower(from)+"/")) {
-		return Plan{}, errors.New("Choose a different folder name")
+		return Plan{}, errors.New("Choose a different destination outside the source folder")
 	}
 	if kind == "scenes" && action == "foldermove" && strings.Split(from, "/")[1] != strings.Split(to, "/")[1] {
 		return Plan{}, errors.New("Keep scene folders inside their original map")
 	}
 	s.mu.Lock()
-	if s.scan.Running {
+	if s.scan.Running || s.scan.Cancelled {
 		s.mu.Unlock()
 		return Plan{}, errors.New("Finish indexing first")
 	}
-	found := false
+	found, target := false, false
 	for _, f := range s.scan.Folders[kind] {
+		if f == name {
+			target = true
+		}
 		if f == from {
 			found = true
 		}
+	}
+	if action == "foldermove" && !target {
+		s.mu.Unlock()
+		return Plan{}, errors.New("Choose an indexed destination folder")
 	}
 	if !found {
 		s.mu.Unlock()
@@ -189,11 +213,18 @@ func (s *Studio) folderChangeContext(ctx context.Context, kind, from, name, acti
 	if existsFold(dest) {
 		return Plan{}, errors.New("That folder name is already used. Choose another name")
 	}
+	var parent os.FileInfo
+	if action == "foldermove" {
+		parent, e = folderParentSnapshot(dest)
+		if e != nil || !parent.IsDir() {
+			return Plan{}, errors.New("Destination folder changed. Refresh your library and try again")
+		}
+	}
 	entries, manifest, e := folderManifest(ctx, root, from)
 	if e != nil {
 		return Plan{}, e
 	}
-	p := Plan{ID: id, Action: action, Status: "planned", At: time.Now().Format(time.RFC3339Nano), Items: ids, Steps: []Step{}, MetaBefore: before, MetaAfter: map[string]Meta{}, CoversBefore: covers, CoversAfter: map[string]string{}, FolderMove: &FolderChange{kind, root, from, to, manifest}}
+	p := Plan{ID: id, Action: action, Status: "planned", At: time.Now().Format(time.RFC3339Nano), Items: ids, Steps: []Step{}, MetaBefore: before, MetaAfter: map[string]Meta{}, CoversBefore: covers, CoversAfter: map[string]string{}, FolderMove: &FolderChange{Kind: kind, Root: root, From: from, To: to, Manifest: manifest, generation: at, destinationParent: parent}}
 	for k, v := range before {
 		prefix := strings.ToLower(root) + "|" + kind + ":"
 		p.MetaAfter[prefix+to+strings.TrimPrefix(k, prefix+from)] = v
@@ -241,7 +272,7 @@ func (s *Studio) folderChangeContext(ctx context.Context, kind, from, name, acti
 	}
 	_, after, e := folderManifest(ctx, root, from)
 	if e != nil || after != manifest {
-		return Plan{}, errors.New("Folder contents changed during preview. Review the rename again")
+		return Plan{}, errors.New("Folder contents changed during preview. Review the folder again")
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -250,7 +281,7 @@ func (s *Studio) folderChangeContext(ctx context.Context, kind, from, name, acti
 	}
 	current, currentCovers := folderMetadata(s.config, kind, root, from)
 	if s.scan.Running || s.scan.At != at || s.root(kind) != root || !reflect.DeepEqual(before, current) || !reflect.DeepEqual(covers, currentCovers) {
-		return Plan{}, errors.New("The folder or its labels changed. Review the rename again")
+		return Plan{}, errors.New("The folder or its labels changed. Review the folder again")
 	}
 	s.plans[p.ID] = p
 	return p, nil
@@ -260,7 +291,7 @@ func validateFolderPlan(p Plan, atDestination bool) error {
 	if f == nil || (p.Action != "folderrename" && p.Action != "foldermove" && p.Action != "foldertrash") || f.Root == "" || len(f.Manifest) != 64 || !editableFolder(f.Kind, f.From) || (p.Action != "foldertrash" && !editableFolder(f.Kind, f.To)) || (p.Action == "folderrename" && filepath.Dir(f.From) != filepath.Dir(f.To)) || (p.Action == "foldertrash" && f.To != ".wlstudio-recovery/folders/"+p.ID) || strings.EqualFold(f.From, f.To) {
 		return errors.New("Invalid folder rename record")
 	}
-	if p.Action == "foldermove" && (strings.HasPrefix(strings.ToLower(f.To), strings.ToLower(f.From)+"/") || f.Kind == "scenes" && strings.Split(f.From, "/")[1] != strings.Split(f.To, "/")[1]) {
+	if p.Action == "foldermove" && (filepath.Base(f.From) != filepath.Base(f.To) || strings.HasPrefix(strings.ToLower(f.To), strings.ToLower(f.From)+"/") || f.Kind == "scenes" && strings.Split(f.From, "/")[1] != strings.Split(f.To, "/")[1]) {
 		return errors.New("Invalid folder move destination")
 	}
 	source, e := folderLocation(f.Root, f.From)
@@ -277,7 +308,7 @@ func validateFolderPlan(p Plan, atDestination bool) error {
 	}
 	entries, h, e := folderManifest(context.Background(), f.Root, rel)
 	if e != nil || h != f.Manifest {
-		return errors.New("Folder contents changed. Rename or undo was blocked to preserve them")
+		return errors.New("Folder contents changed. The operation was blocked to preserve them")
 	}
 	count := 0
 	for _, entry := range entries {
@@ -308,7 +339,7 @@ func validateFolderPlan(p Plan, atDestination bool) error {
 		}
 		hash, e := fileHash(path)
 		if e != nil || hash != st.Hash {
-			return errors.New("A folder file changed. Rename or undo was blocked to preserve it")
+			return errors.New("A folder file changed. The operation was blocked to preserve it")
 		}
 	}
 	return nil
@@ -394,6 +425,9 @@ func (s *Studio) commitFolderRename(p Plan) (Plan, error) {
 	if s.root(f.Kind) != f.Root {
 		return p, errors.New("Connected folder changed. Review again")
 	}
+	if f.generation != s.scan.At || s.scan.Cancelled {
+		return p, errors.New("The library changed. Review the folder again")
+	}
 	current, covers := folderMetadata(s.config, f.Kind, f.Root, f.From)
 	if !reflect.DeepEqual(current, p.MetaBefore) || !reflect.DeepEqual(covers, p.CoversBefore) {
 		return p, errors.New("Folder labels changed. Review again")
@@ -411,6 +445,18 @@ func (s *Studio) commitFolderRename(p Plan) (Plan, error) {
 	}
 	if existsFold(dest) {
 		return p, errors.New("Folder destination is now occupied. Choose another name")
+	}
+	if p.Action == "foldermove" {
+		parent, err := folderParentSnapshot(dest)
+		if err != nil || f.destinationParent == nil || !os.SameFile(parent, f.destinationParent) {
+			return p, errors.New("The destination folder changed. Refresh and review the move again")
+		}
+	}
+	if p.Action != "foldertrash" {
+		metadata, covers := folderMetadata(s.config, f.Kind, f.Root, f.To)
+		if len(metadata) != 0 || len(covers) != 0 {
+			return p, errors.New("That destination already has saved labels or covers. Choose a different location")
+		}
 	}
 	p.Status = "applying"
 	if e = s.journal(p); e != nil {
@@ -467,7 +513,7 @@ func (s *Studio) commitFolderRename(p Plan) (Plan, error) {
 func (s *Studio) undoFolderRename(p Plan) error {
 	f := p.FolderMove
 	if s.root(f.Kind) != f.Root {
-		return errors.New("Reconnect the original library before undoing this rename")
+		return errors.New("Reconnect the original library before undoing this folder change")
 	}
 	current, covers := folderMetadata(s.config, f.Kind, f.Root, f.To)
 	if p.MetaAfter == nil {
@@ -488,6 +534,9 @@ func (s *Studio) undoFolderRename(p Plan) error {
 	}
 	if existsFold(source) {
 		return errors.New("Original folder name is occupied. Choose another name for that folder first")
+	}
+	if metadata, covers := folderMetadata(s.config, f.Kind, f.Root, f.From); len(metadata) != 0 || len(covers) != 0 {
+		return errors.New("The original path already has saved labels or covers. Undo stopped to preserve them")
 	}
 	p.Status = "undoing"
 	if e = s.journal(p); e != nil {
@@ -556,10 +605,10 @@ func (s *Studio) startFolderChange(kind, from, name, action string) (Job, error)
 		if e != nil {
 			j.Status, j.Error = "failed", e.Error()
 			if errors.Is(e, context.Canceled) {
-				j.Status, j.Error = "cancelled", "Preview cancelled. No folder was renamed."
+				j.Status, j.Error = "cancelled", "Preview cancelled. No folder was changed."
 			}
 			if errors.Is(e, context.DeadlineExceeded) {
-				j.Error = "Folder preview took too long. No folder was renamed."
+				j.Error = "Folder preview took too long. No folder was changed."
 			}
 			s.jobMu.Unlock()
 			if p.ID != "" {

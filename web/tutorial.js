@@ -3,19 +3,20 @@
 // Help points to controls. It never presses them or confirms a file change.
 const Tutorial=(()=>{
  let enabled=false,pending=false,highlights=[];
- const steps=new Map(),dismissed=new Set();
+ const steps=new Map(),dismissed=new Set(),folded=new Set();let left=false;
  const tip=(title,body,target='')=>({title,body,target});
  const guides={
+ home:[tip('Your saves, together.','Search across collections, scenes and poses. Open any save for its file tools.','#cFind'),tip('Want to see all your tools?','Press Ctrl+K to search for a tool or a file across your connected folders.','#findAnything')],
+ organise:[tip('Try a small folder first.','Pick a library, choose a source folder and review the plan. Nothing moves until you confirm.','.cPlan button.primary')],
+ optimise:[tip('Start with a folder.','Choose a folder for a texture pass, or map your scenes to see which files they use. Duplicate folders always get a separate review.','[data-wstab="overview"]')],
+
   overview:[
-   tip('Let’s get your folders ready.','Your connected Wild Life saves appear here. If you haven’t connected them yet, I’ll check the usual Windows location or help you choose the folder yourself. Media is separate and optional.','#startSetup'),
-   tip('Your images and videos can come too.','Want help with screenshots or another media collection? Open the optional Media destination section to add those folders separately. This part is optional.','.mediaSetupDisclosure'),
-   tip('Find something new to install.','Browse Wild Sanctum and choose Install with WILMA. The website request opens its own small installation window.','#startBrowseSanctum'),
-   tip('Want help inside the game too?','FAQ answers common questions. Basics shows how to load scenes, characters and props. Advanced and Modding help creators go further. Check my PC suggests settings to try.','#startLearning'),
-   tip('Pick something you’d like to do.','Open a section below. What can I do here? explains its tools with examples. You choose the task, and I’ll help with the next step.','.startFeatures')
+   tip('Where are my saves?','Connect automatically checks the usual Wild Life folder. You’ll see the path before I start scanning.','#connectDetectedFolder'),
+   tip('Moved your saves?','Choose the folder containing MySaves or Collections. You can paste its path too.','#chooseGameFolderManually')
   ],
   help:[
-   tip('What would you like to learn?','Start with FAQ for a quick answer, or Basics to use shared scenes, characters and props. Advanced covers sandbox tools. Modding shows how to export models and textures. Choose a tab above.','.learningTabs'),
-   tip('Scenes and Prop Collections have different steps.','Choose Sandbox, then Create in the game. A scene loads from Saves. A Prop Collection is dragged into an already loaded scene from Edit Mode. Play hides Edit Mode.','[data-learning-tab="basics"]')
+   tip('Start with the destination.','Scenes open from Saves. Add a Prop Collection from Edit Mode in a loaded scene.','[data-lesson="basics"]'),
+   tip('Looking for something else?','Open Questions and type a few words, such as “outfit” or “crash”.','[data-lesson="faq"]')
   ],
   checkup:[
    tip('Let’s start with the parts in your PC.','Read my PC checks the hardware Windows reports. It does not change your game or upload your details.','#readPC'),
@@ -27,18 +28,18 @@ const Tutorial=(()=>{
    tip('Something taking up too much space?','The largest files are listed below. Open one to see what it is, then decide what you want to keep.','#browseLargest')
   ],
   packages:[
-   tip('Drop your new downloads here.','Add WL content, images or videos from Windows Explorer. I’ll keep them here while you decide what to do. Adding a file does not install it.','#packageShelfDrop'),
-   tip('You choose what gets installed.','Select all ticks the files on this page. Prepare names, folders & labels lets you tidy them before installing. Click Install selected, check the destinations, then confirm. For pictures and videos, choose Add to Media.','#reviewSelectedPackages'),
-   tip('Want to see your everyday downloads here?','Connect your usual downloads folder in Downloads inbox. I’ll list supported files there. You still choose which ones to add or install.','#downloadsInboxTab')
+   tip('Add a download.','Drop a ZIP or .wlsave file. Adding it to the queue leaves the library unchanged.','#packageShelfDrop'),
+   tip('Review your selection.','Check destinations and warnings before installing. Use More for naming, storage and labels.','#reviewSelectedPackages'),
+   tip('Use Downloads.','Connect a separate downloads folder to pick new files.','[data-install="downloads"]')
   ],
   collections:[
-   tip('Let’s find your saved creations.','Click a folder on the left to open it. Go up one folder opens the folder it’s inside. For example, from Characters / Outfits it takes you back to Characters.',['.folderpane','#folderUp']),
+   tip('Let’s find your saved creations.','Scroll sideways to see more folders. Drag a folder onto another to review moving it and everything inside.',['.folderStrip','#folderUp']),
    tip('Ready to move a few things?','Tick the files you want, then choose Move to folder. You can also drag selected files onto a folder. I’ll show you the move before anything changes.','#selectAll'),
    tip('Need some folders to get started?','Click + Folder for suggested names and starter folders. You choose the names, then move your creations into their new homes.','#newFolder'),
    tip('Want help with a bigger tidy-up?','Open Library tools, then Organise with Wilma. Tell me which labels or name rules to use. I’ll prepare a folder plan for you to check.','#libraryTools')
   ],
   scenes:[
-   tip('Your maps live here.','Open a folder on the left to browse your scenes. You can organise your own folders. Each scene stays in the game world it was saved for.','.folderpane'),
+   tip('Your maps live here.','Open a folder tile to browse your scenes. You can organise your own folders. Each scene stays in the game world it was saved for.','.folderStrip'),
    tip('Your scene and its picture stay together.','Select scenes, then choose Move to folder. I’ll move each scene with its matching thumbnail after you check and confirm the plan.','#selectAll'),
    tip('Keeping several saves of one scene?','Open Versions to see groups with at least two related saves. You can also select scenes in Browse and choose Group versions.','[data-tab="versions"]')
   ],
@@ -73,15 +74,15 @@ const Tutorial=(()=>{
    tip('Ready to clear some space?','Delete recovery copy forever removes the spare copy and its restore option. Check what you’re removing first. Files already permanently deleted cannot be brought back.','#emptyRecovery')
   ],
   settings:[
-   tip('Your connected folders live here.','Start here walks you through setup. This screen lets you change your game folder and media folder later.','#path-library'),
-   tip('Keep your favourite shortcuts close.','Add the game, another app, a website or a Discord link. Tick Show in sidebar to put a shortcut on the left.','#shortcutSettings'),
+   tip('Your connected folders live here.','Click WILMA to return Home. This screen lets you change your game folder and media folder later.','#path-library'),
+   tip('Keep your favourite shortcuts close.','Add the game, another app, a website or a Discord link. Pinned shortcuts appear in Quick launch.','#shortcutSettings'),
    tip('Make yourself comfortable.','Try my bell at a volume you like, or turn it off. You can switch these tutorial messages on or off separately.','#bellEnabled')
   ]
  };
  const dialogGuides=[
   [/^Organise with Wilma$/,[
    tip('First, tell me which files to organise.','Selected files means the files you ticked. Current view means every matching result, including other pages. Source folder includes the folders inside it.','#organizerScope'),
-   tip('Build your folders from the outside in.','For example: Creator, then Images or Videos, then Resolution. Give your files the labels they need first. Click Preview organisation to check my plan.','#previewOrganizer')
+   tip('Build your folders from the outside in.','For example: Creator, then Images or Videos, then Resolution. Give your files the labels they need first. Click Review moves to check my plan.','#previewOrganizer')
   ]],
   [/^Read media details & previews$/,[
    tip('A big collection? Start with file details.','Choose Dimensions and duration only to read image sizes and video lengths first. Add previews later if you want them. I reuse completed work.','#mediaAnalysisMode'),
@@ -109,8 +110,14 @@ const Tutorial=(()=>{
   [/^Review permanent deletion from recovery$/,[tip('This removes the recovery copies.','Your current files stay where they are. Deleting these spare copies removes the option to restore them later. Only confirm if you no longer need them.','#purgeConfirm')]],
   [/^Media export complete$/,[tip('Your new edit is ready.','Open it and see how it looks. Your original is unchanged. You can review the exported file in Recovery if you need to undo the export.','#openEditedFile')]]
  ];
- function key(){const filePage=['collections','scenes','poses','assets','media'].includes(page),root=page==='media'?state.media:state.library,phase=filePage?(!root?':setup':state.scan.running?':reading':page==='media'&&mediaWorkspaceLoading?':loading':''):'';return page+':'+root+':'+tab+phase+(selected.size&&['collections','scenes','media'].includes(page)&&tab==='browse'?':selection':'');}
+ function key(){const filePage=['collections','scenes','poses','assets','media'].includes(page),root=page==='media'?state.media:state.library,phase=filePage?(!root?':setup':state.scan.running?':reading':page==='media'&&mediaWorkspaceLoading?':loading':''):'';return page+':'+root+':'+tab+phase+(page==='packages'?':'+window.Intake?.current?.():'')+(selected.size&&['collections','scenes','media'].includes(page)&&tab==='browse'?':selection':'');}
  function pageGuide(){
+  if(page==='packages'&&!state.library&&window.Intake?.current?.()!=='downloads')return [tip('Connect before installing.','You can collect downloads here now. Connect your save folder to review their destination.','[data-connect-packages]')];
+  if(page==='overview'&&state.library)return [tip('Back to Home.','Click WILMA from any page to see your library summary, change folders or launch a shortcut.','.wordmark'),tip('Want more detail?','Dashboard shows where your disk space goes. It also checks for missing assets.','.dashLink')];
+  if(page==='packages'&&window.Intake?.current?.()==='downloads')return [tip('Choose from a folder.','Downloads lists files on your PC. Choose the ones to send to Add content for review. Your originals stay put.','[data-install="added"]')];
+  if(page==='optimise'&&Health.current()==='media')return [tip('Keep your originals.','Review exported copies here. Open the export folder to compare them with your originals.','#wsOpen')];
+  if(page==='optimise'&&Health.current()==='scenes')return [tip('Follow an asset link.','Choose a save to see which files it refers to. Some old saves may use formats I can’t read.')];
+  if(page==='optimise'&&Health.current()==='pairs')return [tip('Same name, different contents?','Compare the files and linked saves before deciding whether to merge a folder.','#wsScan')];
   if(['collections','scenes','poses','assets','media'].includes(page)){
    const root=page==='media'?state.media:state.library;
    if(!root)return [tip(page==='media'?'Let’s add your pictures and videos.':'Let’s connect your game folder first.',page==='media'?'Click Add media library to choose a folder on your PC. Your files stay where they are. You can add more libraries later.':'Click Connect SandboxSaveGames to return to Start here. Choose your game content folder there, and I’ll find your saved creations.','#connectEmpty')];
@@ -134,6 +141,7 @@ const Tutorial=(()=>{
   const first=highlights[0];first.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'});if(first.matches('button,input,select,textarea')&&!first.disabled)first.focus({preventScroll:true});
  }
  function sync(){
+  const topButton=document.querySelector('[data-control=tutorialToggle]');if(topButton){topButton.setAttribute('aria-pressed',String(enabled));topButton.disabled=pending}
   const toggle=document.getElementById('tutorialToggle');if(toggle){toggle.textContent=pending?'Saving tips…':'Tutorial: '+(enabled?'on':'off');toggle.setAttribute('aria-pressed',String(enabled));toggle.disabled=pending;toggle.title='Turn Wilma’s helpful messages '+(enabled?'off':'on');toggle.onclick=()=>setEnabled(!enabled);}
   const checkbox=document.getElementById('tutorialEnabled');if(checkbox){checkbox.checked=enabled;checkbox.disabled=pending;}
   document.querySelectorAll('[data-tutorial-off]').forEach(b=>b.disabled=pending);document.body.classList.toggle('tutorialMode',enabled);
@@ -141,23 +149,34 @@ const Tutorial=(()=>{
  function configure(settings){if(!pending)enabled=!!settings?.tutorialEnabled;sync();}
  async function setEnabled(value){
   if(pending)return false;pending=true;sync();
-  try{const saved=await api('tutorial',{tutorial:value});enabled=!!saved.tutorialEnabled;state.uiSettings=saved;if(enabled){dismissed.clear();steps.clear();}else clearHighlight();return true;}
+  try{const saved=await api('tutorial',{tutorial:value});enabled=!!saved.tutorialEnabled;state.uiSettings=saved;if(enabled){dismissed.clear();steps.clear();folded.clear();}else clearHighlight();return true;}
   catch(error){toast('Could not save tutorial mode: '+error.message,true);return false;}
   finally{pending=false;sync();updateWilmaGuide();refresh();refreshModal();}
  }
  function card(host,context,list,compact=false,scope=document){
   if(!enabled||!list.length||dismissed.has(context)){host.hidden=true;host.replaceChildren();delete host.dataset.signature;return;}
   host.hidden=false;const index=Math.min(steps.get(context)||0,list.length-1),step=list[index],targets=visibleTargets(step.target,scope);
-  const signature=context+'|'+index+'|'+step.body+'|'+targets.length;if(host.dataset.signature===signature)return;clearHighlight();host.dataset.signature=signature;
-  host.innerHTML=`${Mascot.image('pointing','tutorialMascot')}<div class="tutorialCopy"><div class="tutorialHeading"><span>WILMA’S HELP · ${index+1}/${list.length}</span><button data-tutorial-dismiss class="quiet" aria-label="Hide this section’s tips" title="Hide this section’s tips">×</button></div><h2>${esc(step.title)}</h2><p>${esc(step.body)}</p>${targets.length>1?'<p class="tutorialTargetNames">'+targets.map((el,i)=>'<span>'+String(i+1)+'. '+esc(el.matches('input')?el.closest('label')?.childNodes[0]?.textContent||'Choose a name':el.matches('.versionParentTree')?'Choose a location':el.textContent.trim().replace(/\s+/g,' ').slice(0,45))+'</span>').join('')+'</p>':''}<div class="tutorialActions">${targets.length?'<button data-tutorial-show>Show me</button>':''}<button data-tutorial-back ${index?'':'disabled'}>Back</button><button data-tutorial-next>${index===list.length-1?'Got it':'Next tip →'}</button><button data-tutorial-off class="textbutton">Turn tutorial off</button></div></div>`;
+  const small=folded.has(context);
+  const signature=context+'|'+index+'|'+step.body+'|'+targets.length+'|'+small+'|'+left;
+  if(host.dataset.signature===signature)return;
+  host.dataset.signature=signature;
+  host.classList.toggle('folded',small);host.classList.toggle('hintLeft',left);
+  if(small){
+   host.innerHTML=`<button data-resume-tip aria-label="Show Wilma’s tip" title="Show Wilma’s tip">${Mascot.image('pointing','tutorialMascot')}</button>`;
+   host.querySelector('[data-resume-tip]').onclick=()=>{folded.delete(context);card(host,context,list,compact,scope)};return
+  }
+  host.innerHTML=`<div class="tutorialCopy"><div class="tutorialHeading">${Mascot.image('pointing','tutorialMascot')}<span>Wilma ${list.length>1?' · '+(index+1)+'/'+list.length:''}</span><button data-swap class="quiet" title="Move to the other side" aria-label="Move tip to other side">↔</button><button data-fold class="quiet" title="Minimise" aria-label="Minimise tip">−</button><button data-tutorial-dismiss class="quiet" aria-label="Dismiss tip for this page" title="Dismiss tip for this page">×</button></div><h2>${esc(step.title)}</h2><p>${esc(step.body)}</p><div class="tutorialActions">${targets.length?'<button data-tutorial-show>Show me</button>':''}<button data-tutorial-back ${index?'':'hidden'}>Back</button><button data-tutorial-next>${index===list.length-1?'Got it':'Next tip →'}</button></div></div>`;
+  const fold=()=>{folded.add(context);card(host,context,list,compact,scope)};
+  host.querySelector('[data-fold]').onclick=fold;
+  host.querySelector('[data-swap]').onclick=()=>{left=!left;card(host,context,list,compact,scope)};
   host.querySelector('[data-tutorial-dismiss]').onclick=()=>{dismissed.add(context);clearHighlight();card(host,context,list,compact,scope)};
   host.querySelector('[data-tutorial-show]')?.addEventListener('click',()=>showTarget(step,scope));
   host.querySelector('[data-tutorial-back]').onclick=()=>{clearHighlight();steps.set(context,Math.max(0,index-1));card(host,context,list,compact,scope)};
   host.querySelector('[data-tutorial-next]').onclick=()=>{clearHighlight();if(index===list.length-1)dismissed.add(context);else steps.set(context,index+1);card(host,context,list,compact,scope)};
-  host.querySelector('[data-tutorial-off]').onclick=()=>setEnabled(false);sync();
+  sync();
  }
  function refresh(){sync();if(highlights.some(el=>!el.isConnected))clearHighlight();const host=document.getElementById('wilmaTutorial');if(host)card(host,key(),pageGuide());}
- function replay(){dismissed.delete(key());steps.delete(key());refresh();document.getElementById('wilmaTutorial')?.scrollIntoView({block:'nearest',behavior:'instant'});}
+ function replay(){folded.delete(key());dismissed.delete(key());steps.delete(key());refresh();document.getElementById('wilmaTutorial')?.scrollIntoView({block:'nearest',behavior:'instant'});}
  function refreshModal(){
   const modal=document.getElementById('modal'),body=document.getElementById('modalContent');if(!modal?.open)return;
   const title=document.getElementById('modalTitle')?.textContent||'';
@@ -167,7 +186,7 @@ const Tutorial=(()=>{
    help.querySelector('#replayTutorial').onclick=async()=>{if(enabled||await setEnabled(true)){modal.close();replay()}};help.querySelector('[data-tutorial-off]')?.addEventListener('click',()=>setEnabled(false));return;
   }
   const entry=dialogGuides.find(([pattern])=>pattern.test(title));let host=body.querySelector('#modalTutorial');if(!enabled||!entry){host?.remove();return;}
-  if(!host){host=document.createElement('aside');host.id='modalTutorial';host.className='wilmaTutorial compactTutorial';host.setAttribute('aria-label','Wilma tutorial');body.querySelector('.modalhead').after(host);}card(host,'dialog:'+title,entry[1],true,body);
+  if(!host){folded.add('dialog:'+title);host=document.createElement('aside');host.id='modalTutorial';host.className='wilmaTutorial compactTutorial';host.setAttribute('aria-label','Wilma tutorial');body.querySelector('.modalhead').after(host);}card(host,'dialog:'+title,entry[1],true,body);
  }
  function mountSettings(){
   const host=document.createElement('section');host.className='panel tutorialSettings';host.id='tutorialSettings';host.innerHTML='<h2>Wilma’s tutorial</h2><p>Friendly tips explain what you can do on each screen. Show me points to the buttons without pressing them. Your on/off choice is remembered the next time you open WILMA.</p><label class="checklabel spaced"><input type="checkbox" id="tutorialEnabled"> Show tutorial messages</label><button id="restartTutorial">Restart this section’s tips</button>';

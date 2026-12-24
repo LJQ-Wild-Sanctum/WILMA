@@ -5,6 +5,13 @@ import "errors"
 func (s *Studio) verifyInstallLabels(p Plan, undo bool) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if p.Install != nil {
+		for key, want := range p.Install.UnchangedLabels {
+			if s.config.Metadata[key] != want {
+				return errors.New("Labels changed for an installed save. Preserve those edits before continuing")
+			}
+		}
+	}
 	expected := p.MetaBefore
 	if undo {
 		expected = p.MetaAfter

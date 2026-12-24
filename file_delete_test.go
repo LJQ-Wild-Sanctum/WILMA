@@ -42,9 +42,9 @@ func deletionFixture(t *testing.T, count int, size int64) (*Studio, []string) {
 	return s, ids
 }
 
-func TestPermanentDeleteLargeSelectionDoesNotReadOrCopyWholeVideos(t *testing.T) {
-	// 87 x 9 GiB reproduces the user's selection without allocating 783 GiB.
-	s, ids := deletionFixture(t, 87, 9<<30)
+func TestPermanentDeleteLargeSelectionVerifiesWholeVideosWithoutCopying(t *testing.T) {
+	// Test 5 reads full bytes. Use 87 files spanning several hash blocks.
+	s, ids := deletionFixture(t, 87, 2<<20)
 	cache := []byte(`{"retained":"saved visual analysis must not be rewritten"}`)
 	cachePath := filepath.Join(s.dir, "media-details-cache.json")
 	os.WriteFile(cachePath, cache, 0600)
@@ -56,8 +56,8 @@ func TestPermanentDeleteLargeSelectionDoesNotReadOrCopyWholeVideos(t *testing.T)
 	for _, step := range p.Steps {
 		var read int64
 		_, _, err := deletionStepSnapshot(context.Background(), step, step.Source, func(n int64) error { read = n; return nil })
-		if err != nil || read > 256<<10 {
-			t.Fatalf("unbounded preview reads: %d bytes, %v", read, err)
+		if err != nil || read != step.Size {
+			t.Fatalf("incomplete preview read: %d bytes, %v", read, err)
 		}
 	}
 	for _, st := range p.Steps {
@@ -89,7 +89,7 @@ func TestPermanentDeleteLargeSelectionDoesNotReadOrCopyWholeVideos(t *testing.T)
 	if e := s.undo(p.ID); e == nil {
 		t.Fatal("permanent deletion offered undo")
 	}
-	t.Logf("783 GiB logical selection deleted in %s", time.Since(start))
+	t.Logf("174 MiB logical selection deleted in %s", time.Since(start))
 }
 
 func TestPermanentDeleteChangedOrReplacedFileBlocksWholeBatch(t *testing.T) {

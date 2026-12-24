@@ -1,7 +1,7 @@
 'use strict';
 
 const folderPanelScroll = new Map();
-let detectedGameFolder = null, detectionRequest = 0, intakePageSizeDraft = null;
+let detectedGameFolder = null, detectionRequest = 0;
 // Reviews can contain an entire selection without mounting thousands of rows.
 // Every row remains available through paging; only the rendering is bounded.
 function mountReviewPages(selector, rows, renderRow, afterRender=()=>{}, beforePage=()=>{}) {
@@ -27,32 +27,6 @@ function positionStartTutorial() {
  const slot=document.querySelector('#startTutorialMount'),tip=document.querySelector('#wilmaTutorial');
  if(slot&&tip)slot.append(tip);
 }
-function detectFolderMarkup() {
- const d=detectedGameFolder;
- return `<div id="autoGameFolder" class="wilmaSpeech autoGameFolder" role="status">${Mascot.image(d?.found?'pointing-calm':'thinking-question')}<div><h3>${d?.found?'Your game saves are here':'Let me find your game saves'}</h3><p>${esc(d?.message||'I’ll check the usual Windows save folder for you. You can also choose a folder yourself.')}</p>${d?.path?`<code>${esc(d.path)}</code>`:''}<div class="inlinebuttons">${d?.found?`<button id="connectDetectedFolder" class="primary" ${state.scan.running||state.library.toLowerCase()===d.path.toLowerCase()?'disabled':''}>${state.library.toLowerCase()===d.path.toLowerCase()?'✓ Connected':'Connect this folder'}</button>`:''}<button id="detectGameFolder">${d?'Check again':'Find my game folder'}</button><button id="chooseGameFolderManually">Choose manually</button></div><span id="detectionError" class="smallnote" role="alert"></span></div></div>`;
-}
-function bindFolderDetection() {
- const check=document.querySelector('#detectGameFolder');if(!check)return;
- check.onclick=()=>attempt(checkDefaultGameFolder);
- document.querySelector('#chooseGameFolderManually').onclick=()=>{const box=document.querySelector('#manualGameFolder');box.open=true;document.querySelector('#startLibraryPath').focus();box.scrollIntoView({block:'center',behavior:'smooth'});};
- document.querySelector('#connectDetectedFolder')?.addEventListener('click',()=>attempt(async()=>{
-  const b=document.querySelector('#connectDetectedFolder');b.disabled=true;
-  try{await api('connect',{kind:'library',path:detectedGameFolder.path});await load();render();toast('Game folder connected. I’m finding your files.');}
-  finally{if(b.isConnected)b.disabled=!!state.scan.running;}
- }));
- if(!detectedGameFolder)void checkDefaultGameFolder();
-}
-async function checkDefaultGameFolder() {
- const serial=++detectionRequest,b=document.querySelector('#detectGameFolder');if(b){b.disabled=true;b.textContent='Checking…';}
- try{
-  const response=await fetch('/api/detect-library'),data=await response.json();if(!response.ok)throw Error(data.error||'Could not check the default location.');
-  if(serial!==detectionRequest)return;detectedGameFolder=data;
-  const target=document.querySelector('#autoGameFolder');if(!target||page!=='overview')return;
-  target.outerHTML=detectFolderMarkup();bindFolderDetection();
-  if(!data.found)document.querySelector('#manualGameFolder').open=true;
- }catch(e){const el=document.querySelector('#detectionError');if(el)el.textContent=e.message;if(b){b.disabled=false;b.textContent='Try again';}}
-}
-
 function moddingLearningMarkup() {
  return `${Mascot.speech('Let’s make something for Wild Life.','Start with the right tools and a copy of your work. These steps help you export a game model and its textures into Blender. Wild Sanctum has more modding resources and people who can help.','pointing-calm')}
  <div class="moddingIntro"><img src="/modding-thumbnail.png" alt="Start modding Wild Life, with a blouse model and its textures"><section class="panel"><h2>Get the tools</h2><ul class="resourceList"><li>${resourceLink('blender','Blender 5.0 or newer')}</li><li>${resourceLink('psk-addon','Unreal PSK/PSA by DarklightGames')}<p>Install a release compatible with your Blender version through <b>Edit → Preferences → Get Extensions</b>.</p></li><li>${resourceLink('fmodel','FModel')} + ${resourceLink('wl-mappings','Wild Life mappings by Lucky')}<p>Choose the <code>.usmap</code> for your exact game build.</p></li><li>${resourceLink('weightpilot','WeightPilot')}<p>Optional, but highly recommended. This Discord link needs access to Wild Sanctum.</p></li></ul></section></div>
@@ -68,28 +42,58 @@ function gridSizeMarkup() {
 function storedPackageCard(p) {
  if(!p)return '';
  const name=p.installName||p.name;
- return `<article class="packageCard ${packageSelection.has(p.id)?'selected':''} ${!shelfUsable(p)?'problem':''}"><button class="packageCardOpen" data-open-package="${esc(p.id)}"><div class="packageCardPreview sensitive">${packageThumb(p)}</div><div class="packageCardInfo"><span class="packageBadge ${shelfInstalled(p)?'installed':''}">${packageBadge(p)}</span><b>${esc(name)}</b>${p.source?'<small class="packageSource">'+esc(p.source)+'</small>':''}<small>${p.kind==='scenes'?'Scene · '+esc(p.level):p.kind==='collections'?'Prop Collection':esc(p.fileName)}</small>${p.kind?`<span>${p.characters} characters · ${p.props} props</span>`:''}<span>${bytes(p.size)} archive · ${p.filesCount||0} files</span>${p.installFolder?`<small>Install into ${esc(p.installFolder)}</small>`:''}${p.labels?.creator?`<small>Creator: ${esc(p.labels.creator)}</small>`:''}${p.allowChecksum?'<small class="conflictLabel">Checksum override enabled</small>':''}</div></button><label class="packageCardSelect"><input type="checkbox" data-select-package="${esc(p.id)}" ${packageSelection.has(p.id)?'checked':''}> Select</label></article>`;
+ return `<article class="packageCard ${packageSelection.has(p.id)?'selected':''} ${!shelfUsable(p)?'problem':''}"><button class="packageCardOpen" data-open-package="${esc(p.id)}"><div class="packageCardPreview sensitive">${packageThumb(p)}</div><div class="packageCardInfo"><span class="packageBadge ${shelfInstalled(p)?'installed':''}">${packageBadge(p)}</span><b>${esc(name)}</b>${p.source?'<small class="packageSource">'+esc(p.source)+'</small>':''}<small>${p.kind==='scenes'?'Scene · '+esc(p.level):p.kind==='collections'?'Prop Collection':esc(p.fileName)}</small>${p.kind?`<span>${p.characters} character${p.characters===1?'':'s'} · ${p.props} prop${p.props===1?'':'s'}</span>`:''}<span>${bytes(p.size)} archive · ${p.filesCount||0} files</span>${p.installFolder?`<small>Install into ${esc(p.installFolder)}</small>`:''}${p.labels?.creator?`<small>Creator: ${esc(p.labels.creator)}</small>`:''}${p.allowChecksum?'<small class="conflictLabel">Checksum override enabled</small>':''}</div></button><label class="packageCardSelect"><input type="checkbox" data-select-package="${esc(p.id)}" ${packageSelection.has(p.id)?'checked':''}> Select</label></article>`;
 }
 function packagePreferencesDialog(ids,draft=null) {
  const byId=new Map((packageBook?.items||[]).map(p=>[p.id,p])),rows=ids.map(id=>byId.get(id)).filter(Boolean);if(!rows.length)return;
  draft??={rename:false,pattern:'{name}',folder:false,path:rows.every(p=>p.folderSuffix===rows[0].folderSuffix)?rows[0].folderSuffix||'':'',labels:{},allowChecksum:rows.every(p=>p.allowChecksum),checksumChanged:false};
- const folderChoices=[...new Set(['collections','scenes'].flatMap(kind=>(state.scan.folders[kind]||[]).map(f=>f.split('/').slice(kind==='scenes'?2:1).join('/')).filter(Boolean)))].sort();
- modal('Prepare selected WL content',`<p>Prepare ${rows.length} selected download${rows.length===1?'':'s'} before installation. These choices change how the saves will appear in WILMA and the game. The stored archives and your Explorer originals stay unchanged.</p>
- <section class="panel spaced"><label class="checklabel"><input type="checkbox" id="prepareRename" ${draft.rename?'checked':''}> Set save names</label><label class="spaced">Name pattern<input id="prepareNamePattern" value="${esc(draft.pattern)}" placeholder="{name}"></label><p class="smallnote">{name} keeps the original name. {n} adds a number. Example: My collection - {name}. Paired thumbnails follow the save name; asset paths stay unchanged.</p></section>
- <section class="panel spaced"><label class="checklabel"><input type="checkbox" id="prepareFolder" ${draft.folder?'checked':''}> Use one subfolder for this selection</label><label class="spaced">Subfolder<input id="prepareFolderPath" value="${esc(draft.path)}" list="preparedFolderChoices" placeholder="Creators/My collection"><datalist id="preparedFolderChoices">${folderChoices.map(f=>`<option value="${esc(f)}">`).join('')}</datalist></label><p class="smallnote">For example, Characters/Studio A. Prop Collections go under Collections; scenes stay inside their own game world. Missing folders are created during installation. Leave empty to use the section root.</p></section>
- <details class="panel spaced"><summary>Labels for this selection</summary><p class="smallnote spaced">Choose from your saved lists. Filled fields are added to each selected save after installation. Blank fields keep existing choices.</p><div class="fields spaced">${catalogFields.map(([key,name])=>`<label>${esc(name)}${catalogInput('prepare-label-'+key,key,draft.labels[key]||'','Keep existing',key==='tags')}</label>`).join('')}</div><button id="preparePackageLabels">Manage label lists…</button></details>
+ const roots=[...new Set(rows.filter(p=>p.kind).map(p=>p.kind==='scenes'?'MySaves/'+p.level:'Collections'))];
+ const choices=new Map();
+ for(const kind of ['collections','scenes'])for(const f of state.scan.folders[kind]||[]){
+ const parts=f.split('/'),root=parts.splice(0,kind==='scenes'?2:1).join('/'),suffix=parts.join('/');
+ if(suffix&&roots.some(r=>r.toLowerCase()===root.toLowerCase()))choices.set(suffix,true)
+ }
+ const folderChoices=[...choices.keys()].sort((a,b)=>a.localeCompare(b));
+ modal('Choose install options',`<p>${rows.length} selected · Review the paths below. Your archives stay unchanged.</p>
+ <div class="prepSteps">
+ <section class="panel"><h3>1. Where should they go?</h3>
+ <label>Install folder<select id="prepChoice"><option value="">Keep current destinations</option><option value="root">Top level of each game section</option>${folderChoices.map(f=>`<option value="f:${esc(f)}">${esc(f)}</option>`).join('')}<option value="custom">New folder…</option></select></label>
+ <input type="checkbox" hidden id="prepareFolder" ${draft.folder?'checked':''}>
+ <button id="prepNew">+ New folder</button>
+ <label id="prepEdit">Folder name<input id="prepareFolderPath" value="${esc(draft.path)}" placeholder="My maps"></label>
+ <small>Scenes stay in their world. Missing folders are created when you install.</small></section>
+ <section class="panel"><h3>2. How should they appear?</h3>
+ <label>Save names<select id="prepNames"><option value="">Keep current names</option><option value="number">Number the originals</option><option value="custom">Set my own names…</option></select></label>
+ <input type="checkbox" hidden id="prepareRename" ${draft.rename?'checked':''}>
+ <div id="prepPattern"><label>Name pattern<input id="prepareNamePattern" value="${esc(draft.pattern)}" placeholder="{name}"></label>
+ <button id="prepOriginal">+ Original name</button> <button id="prepNumber">+ Number</button>
+ <small>Try Studio - {name}. Use {n} for 1, 2, 3…</small></div>
+ <small>Thumbnails follow the new names. Asset links stay the same.</small></section></div>
+  <details class="panel spaced"><summary>Labels for this selection</summary><p class="smallnote spaced">Choose from your saved lists. Filled fields are added to each selected save after installation. Blank fields keep existing choices.</p><div class="fields spaced">${catalogFields.map(([key,name])=>`<label>${esc(name)}${catalogInput('prepare-label-'+key,key,draft.labels[key]||'','Keep existing',key==='tags')}</label>`).join('')}</div><button id="preparePackageLabels">Manage label lists…</button></details>
  <section class="notice spaced preparedExamples" id="preparedExamples" aria-live="polite"></section><details class="panel spaced"><summary>Archive checksum options</summary><p class="spaced">A checksum mismatch means the decoded bytes do not match the CRC recorded in the archive. It is not a malware verdict. An export may have incorrect CRC metadata, or the download may be damaged.</p><label class="checklabel spaced"><input type="checkbox" id="prepareAllowChecksum" ${draft.allowChecksum?'checked':''}> Allow CRC mismatches for these selected downloads. I trust their source and understand some files may be damaged.</label><p class="smallnote">Unreadable compressed data, wrong sizes, unsafe paths and changed installation copies still stop installation.</p></details>
- <div class="notice red spaced" id="preparePackageError" role="alert" hidden></div><div class="formactions"><button id="savePackagePreferences" class="primary">Save choices for ${rows.length} downloads</button></div>`,{label:'Back to content',run:openInstaller});
+ <div class="notice red spaced" id="preparePackageError" role="alert" hidden></div><div class="formactions"><button id="savePackagePreferences" class="primary">Save install choices</button></div>`,{label:'Back to content',run:openInstaller});
  bindCatalogChoices(document.querySelector('#modal'));
  const capture=()=>{draft.rename=document.querySelector('#prepareRename').checked;draft.pattern=document.querySelector('#prepareNamePattern').value;draft.folder=document.querySelector('#prepareFolder').checked;draft.path=document.querySelector('#prepareFolderPath').value;draft.allowChecksum=document.querySelector('#prepareAllowChecksum').checked;for(const [key] of catalogFields)draft.labels[key]=document.querySelector('#prepare-label-'+key).value.trim();return draft;};
- const examples=()=>{const d=capture();document.querySelector('#preparedExamples').innerHTML='<b>Example destinations</b>'+rows.slice(0,3).map((p,i)=>{const name=d.rename?d.pattern.replace(/\{name\}|\{n\}/g,token=>token==='{name}'?p.name:String(i+1)):p.installName||p.name,base=p.kind==='scenes'?'MySaves/'+p.level:'Collections',destination=d.folder?base+(d.path?'/'+d.path:''):p.installFolder||base;return '<small>'+esc(p.kind?destination+'/'+name+'.json':name+' · destination type checked during review')+'</small>';}).join('');};
- document.querySelectorAll('#prepareRename,#prepareNamePattern,#prepareFolder,#prepareFolderPath').forEach(input=>input.addEventListener('input',examples));examples();
+ const examples=()=>{const d=capture();document.querySelector('#preparedExamples').innerHTML='<b>Where these saves will appear</b>'+rows.slice(0,3).map((p,i)=>{const name=d.rename?d.pattern.replace(/\{name\}|\{n\}/g,token=>token==='{name}'?p.name:String(i+1)):p.installName||p.name,base=p.kind==='scenes'?'MySaves/'+p.level:'Collections',destination=d.folder?base+(d.path?'/'+d.path:''):p.installFolder||base;return '<small>'+esc(p.kind?destination+'/'+name+'.json':name+' · destination type checked during review')+'</small>';}).join('');};
+ document.querySelectorAll('#prepareRename,#prepareNamePattern,#prepareFolder,#prepareFolderPath').forEach(input=>input.addEventListener('input',examples));
+ const dest=$('#prepChoice'),names=$('#prepNames'),pathField=$('#prepareFolderPath'),pattern=$('#prepareNamePattern');
+ dest.value=draft.folder?(draft.path?(choices.has(draft.path)?'f:'+draft.path:'custom'):'root'):'';
+ names.value=draft.rename?'custom':'';
+ function previewOptions(){
+ $('#prepareFolder').checked=!!dest.value;$('#prepEdit').hidden=dest.value!=='custom';
+ $('#prepareRename').checked=!!names.value;$('#prepPattern').hidden=names.value!=='custom';examples();
+ }
+ dest.onchange=()=>{pathField.value=dest.value.startsWith('f:')?dest.value.slice(2):'';previewOptions();if(dest.value==='custom')pathField.focus()};
+ $('#prepNew').onclick=()=>{const parent=dest.value.startsWith('f:')?dest.value.slice(2)+'/':'';dest.value='custom';pathField.value=parent;previewOptions();pathField.focus()};
+ names.onchange=()=>{if(names.value==='number')pattern.value='{n} - {name}';previewOptions();if(names.value==='custom'){pattern.focus();pattern.select()}};
+ for(const [id,token] of [['prepOriginal','{name}'],['prepNumber','{n}']])$('#'+id).onclick=()=>{pattern.setRangeText(token,pattern.selectionStart,pattern.selectionEnd,'end');pattern.focus();examples()};
+ previewOptions();
  document.querySelector('#prepareAllowChecksum').onchange=()=>draft.checksumChanged=true;
  document.querySelector('#preparePackageLabels').onclick=()=>{capture();labelCatalogDialog(()=>packagePreferencesDialog(ids,draft));};
  document.querySelector('#savePackagePreferences').onclick=async()=>{
   const d=capture(),prefs={labels:d.labels};if(d.rename)prefs.namePattern=d.pattern;if(d.folder)prefs.folder=d.path;if(d.checksumChanged)prefs.allowChecksum=d.allowChecksum;
   const b=document.querySelector('#savePackagePreferences');b.disabled=true;
-  try{await api('packagepreferences',{ids,packagePrefs:prefs});await loadPackages();document.querySelector('#modal').close();drawPackageDashboard();packageMessage('Choices saved. Select Install selected when you’re ready. Your archive originals are unchanged.');}
+  try{await api('packagepreferences',{ids,packagePrefs:prefs});await loadPackages();document.querySelector('#modal').close();drawPackageDashboard();packageMessage('Choices saved. Select Review installation when you’re ready. Your original archives are unchanged.');}
   catch(e){document.querySelector('#preparePackageError').hidden=false;document.querySelector('#preparePackageError').textContent=e.message;b.disabled=false;}
  };
 }
@@ -103,39 +107,78 @@ function bindGridSize() {
  document.querySelectorAll('.grid,.packageGrid').forEach(el=>el.dataset.density=gridDensity());
  const control=document.querySelector('#gridDensity');if(control)control.onchange=()=>{localStorage.setItem('wl-grid-density',control.value);document.querySelectorAll('.grid,.packageGrid').forEach(el=>el.dataset.density=control.value);};
 }
-function intakePageSizeMarkup() {
- return `<div class="pageSizeControl"><label>Files per page <input id="intakePageSize" type="number" min="1" step="1" value="${intakePageSizeDraft??pageSize}"></label><button id="applyIntakePageSize">Apply</button><small>Large pages may be slower.</small></div>${gridSizeMarkup()}`;
+// Keep the two intake views independent from Library and from each other.
+// A numeric preference is an actual page size. "all" is not a large guess.
+function intakePreference(key){
+ return 'wl-intake-'+intakeView+'-'+key;
 }
-function bindIntakePageSize() {
- const apply=()=>{const value=positivePageSize(document.querySelector('#intakePageSize').value);if(value===null){toast('Enter a positive whole number.',true);return;}pageSize=value;intakePageSizeDraft=null;localStorage.setItem('wl-page-size',String(value));intakeOffset=downloadsOffset=0;if(intakeView==='downloads')void refreshDownloads();else drawPackageDashboard();};
- const input=document.querySelector('#intakePageSize');if(input)input.oninput=()=>intakePageSizeDraft=input.value;document.querySelector('#applyIntakePageSize')?.addEventListener('click',apply);document.querySelector('#intakePageSize')?.addEventListener('keydown',e=>{if(e.key==='Enter')apply();});bindGridSize();
+function intakeSize(){
+ const saved=ViewPrefs.getItem(intakePreference('size'));
+ if(saved==='all')return 'all';
+ const n=Number(saved);
+ return Number.isSafeInteger(n)&&n>0?n:60;
+}
+function intakeCards(){
+ const view=ViewPrefs.getItem(intakePreference('view'));
+ return view?view==='cards':intakeView==='added';
+}
+function intakePageSizeMarkup(){
+ const cards=intakeCards(),size=intakeSize(),all=size==='all';
+ const density=ViewPrefs.getItem(intakePreference('density'))||'medium';
+ return `<div class="intakeLine intakeDisplay">
+   <div role="group" aria-label="View" class="intakeMode">
+    <button id="intakeCards" data-intake-view="cards" aria-pressed="${cards}">${cIcon('layout-grid')} Cards</button>
+    <button id="intakeList" data-intake-view="list" aria-pressed="${!cards}">${cIcon('list')} List</button>
+   </div>
+   <label class="intakeSizeLabel">${cards?'Card':'Row'} size
+   <select id="intakeDensity">${['small','medium','large'].map(k=>`<option value="${k}" ${k===density?'selected':''}>${k[0].toUpperCase()+k.slice(1)}</option>`).join('')}</select></label>
+   <div class="intakePerPage">
+    <label for="intakePageSize">Files per page</label>
+    <input id="intakePageSize" type="number" min="1" step="1" placeholder="All" value="${all?'':size}">
+    <button id="applyIntakePageSize" title="Apply page size" aria-label="Apply page size" hidden>${cIcon('arrow-right')}</button>
+    <button id="intakeShowAll" aria-pressed="${all}" title="Show every match on one page">All</button>
+   </div>
+  </div>`;
+}
+function bindIntakePageSize(){
+ const input=$('#intakePageSize'),apply=$('#applyIntakePageSize');
+ if(!input)return;
+ const changeSize=next=>{
+  if(next!=='all'&&(!Number.isSafeInteger(next)||next<=0)){
+   toast('Enter a positive whole number or choose All.',true);input.focus();return;
+  }
+  ViewPrefs.setItem(intakePreference('size'),String(next));
+  if(intakeView==='downloads'){downloadsOffset=0;void refreshDownloads()}
+  else {intakeOffset=0;drawPackageDashboard()}
+ };
+ input.oninput=()=>{apply.hidden=false};
+ input.onkeydown=e=>{
+  if(e.key==='Enter'){e.preventDefault();changeSize(input.valueAsNumber)}
+  if(e.key==='Escape'){input.value=intakeSize()==='all'?'':intakeSize();apply.hidden=true}
+ };
+ apply.onclick=()=>changeSize(input.valueAsNumber);
+ $('#intakeShowAll').onclick=()=>changeSize('all');
+ const grid=$('.intakeDesk .packageGrid'),density=$('#intakeDensity');
+ if(grid)grid.dataset.density=density.value;
+ density.onchange=()=>{ViewPrefs.setItem(intakePreference('density'),density.value);if(grid)grid.dataset.density=density.value};
+ for(const button of $$('[data-intake-view]'))button.onclick=()=>{
+  if(button.getAttribute('aria-pressed')==='true')return;
+  ViewPrefs.setItem(intakePreference('view'),button.dataset.intakeView);
+  drawPackageDashboard();
+  document.getElementById(button.id)?.focus({preventScroll:true});
+ };
 }
 
-function rememberFolderPanelScroll() {
- const pane=document.querySelector('.folderpane');if(!pane?.dataset.viewKey)return;
- folderPanelScroll.set(pane.dataset.viewKey,{pane:pane.scrollTop,tree:pane.querySelector('.foldertree')?.scrollTop||0,tiles:document.querySelector('.foldertiles')?.scrollTop||0});
+function rememberFolderPanelScroll(){
+ const row=$('.foldertiles');
+ if(row?.dataset.viewKey&&row.clientWidth)folderPanelScroll.set(row.dataset.viewKey,row.scrollLeft);
 }
-function mountFolderPanelLayout() {
- const pane=document.querySelector('.folderpane'),layout=document.querySelector('.browserlayout');if(!pane||!layout)return;
- const key=libraryViewKey();pane.dataset.viewKey=key;
- const saved=folderPanelScroll.get(key),tree=pane.querySelector('.foldertree'),tiles=document.querySelector('.foldertiles');
- if(saved){pane.scrollTop=saved.pane;tree.scrollTop=saved.tree;if(tiles)tiles.scrollTop=saved.tiles;}
- const stored=(()=>{try{const v=JSON.parse(localStorage.getItem('wl-folder-layout')||'{}');return v&&typeof v==='object'?v:{};}catch{return {};}})();
- let width=Math.max(150,Math.min(Number(stored.width)||220,Math.min(500,innerWidth*.42)));
- const setWidth=value=>{width=Math.max(150,Math.min(value,Math.min(500,innerWidth*.42)));layout.style.gridTemplateColumns=`${width}px minmax(0,1fr)`;};setWidth(width);
- const handle=document.createElement('div');handle.className='folderPaneResize';handle.tabIndex=0;handle.setAttribute('role','separator');handle.setAttribute('aria-label','Resize folder panel');handle.setAttribute('aria-orientation','vertical');handle.title='Drag to resize folders';pane.append(handle);
- const save=()=>{stored.width=width;localStorage.setItem('wl-folder-layout',JSON.stringify(stored));};
- handle.onpointerdown=e=>{if(e.button!==0)return;e.preventDefault();const x=e.clientX,start=width;handle.setPointerCapture(e.pointerId);handle.onpointermove=m=>setWidth(start+m.clientX-x);handle.onpointerup=()=>{handle.onpointermove=null;save();};};
- handle.onkeydown=e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();setWidth(width+(e.key==='ArrowLeft'?-20:20));save();}};
- function heightHandle(el,name,label){if(!el)return;if(stored[name]){el.style.height=stored[name]+'px';el.style.maxHeight='none';}
-  const grip=document.createElement('div');grip.className='folderHeightResize';grip.tabIndex=0;grip.setAttribute('role','separator');grip.setAttribute('aria-orientation','horizontal');grip.setAttribute('aria-label',label);grip.title=label;grip.innerHTML='<span></span>';el.after(grip);
-  const resize=value=>{stored[name]=Math.max(80,Math.min(value,innerHeight*.75));el.style.height=stored[name]+'px';el.style.maxHeight='none';};
-  grip.onpointerdown=e=>{if(e.button!==0)return;e.preventDefault();const y=e.clientY,start=el.getBoundingClientRect().height;grip.setPointerCapture(e.pointerId);grip.onpointermove=m=>resize(start+m.clientY-y);grip.onpointerup=()=>{grip.onpointermove=null;localStorage.setItem('wl-folder-layout',JSON.stringify(stored));};};
-  grip.onkeydown=e=>{if(['ArrowUp','ArrowDown'].includes(e.key)){e.preventDefault();resize(el.getBoundingClientRect().height+(e.key==='ArrowUp'?-30:30));localStorage.setItem('wl-folder-layout',JSON.stringify(stored));}};
- }
- heightHandle(tree,'treeHeight','Resize folder tree height');heightHandle(tiles,'tilesHeight','Resize folder tiles height');
+function mountFolderPanelLayout(){
+ const row=$('.foldertiles');
+ if(!row)return;
+ row.dataset.viewKey=JSON.stringify([libraryViewKey(),folder,query]);
+ FolderStrip.mount(row,folderPanelScroll.get(row.dataset.viewKey)||0);
 }
-
 // Blank-space selection preserves item drag-and-drop in library grids. Incoming
 // content also supports starting the selection rectangle on a card.
 function bindMarqueeSelection(grid,options) {
@@ -156,7 +199,7 @@ function bindMarqueeSelection(grid,options) {
   if(!drag.active){drag.active=true;drag.box=document.createElement('div');drag.box.className='selectionRectangle';document.body.append(drag.box);grid.setPointerCapture(e.pointerId);document.body.classList.add('marqueeSelecting');}
   e.preventDefault();const left=Math.min(sx,e.clientX),top=Math.min(sy,e.clientY),right=Math.max(sx,e.clientX),bottom=Math.max(sy,e.clientY);
   Object.assign(drag.box.style,{left:left+'px',top:top+'px',width:(right-left)+'px',height:(bottom-top)+'px'});
-  for(const c of drag.cards){const b=c.getBoundingClientRect(),id=options.id(c),hit=b.right>=left&&b.left<=right&&b.bottom>=top&&b.top<=bottom,on=hit||(drag.add&&drag.initial.get(id));options.set(id,on);c.classList.toggle('selected',on);c.setAttribute('aria-checked',String(on));const check=c.querySelector('input[type=checkbox]');if(check)check.checked=on;}
+  for(const c of drag.cards){const b=c.getBoundingClientRect(),id=options.id(c),hit=b.right>=left&&b.left<=right&&b.bottom>=top&&b.top<=bottom,on=hit||(drag.add&&drag.initial.get(id));options.set(id,on);c.classList.toggle('selected',on);if(c.getAttribute('role')==='checkbox')c.setAttribute('aria-checked',String(on));const check=c.querySelector('input[type=checkbox]');if(check)check.checked=on;}
   if(e.clientY>innerHeight-30)scrollBy(0,18);else if(e.clientY<30)scrollBy(0,-18);
  });
  const end=e=>{if(!drag||drag.pointer!==e.pointerId)return;const active=drag.active;drag.box?.remove();drag=null;document.body.classList.remove('marqueeSelecting');if(active){suppressClick=true;setTimeout(options.commit,0);}};
@@ -168,10 +211,18 @@ function bindLibraryMarquee() {
 function assetStorageGuideMarkup() {
  return `<details class="panel assetStorageGuide"><summary>Why does CustomAssets keep growing?</summary><div class="wilmaSpeech assetStorageCopy">${Mascot.image('thinking-question')}<div><p>Different downloads can include identical meshes and textures in different folders. Scenes and Prop Collections may each point to a different copy.</p><p>I can find byte-for-byte matches and help you see where each path is used. Matching filenames or sizes alone aren’t enough. Deleting a matching folder can break content that still points there.</p><button id="assetStorageDuplicates" class="primary">Check repeated asset files</button><p class="smallnote">This is a read-only report. It does not remove files or rewrite game saves.</p></div></div></details>`;
 }
-function bindIntakeMarquee(gridId) {
- const grid=document.querySelector(gridId);if(!grid)return;
- grid.querySelectorAll('img').forEach(img=>img.draggable=false);
- const resolve=c=>{const p=c.querySelector('[data-select-package]');return p?{id:p.dataset.selectPackage,set:packageSelection}:{id:c.querySelector('[data-select-incoming]')?.dataset.selectIncoming,set:incomingSelected()};};
- const entries=new Map([...grid.querySelectorAll('.packageCard')].map(c=>{const r=resolve(c);return[r.id,r];}));
- bindMarqueeSelection(grid,{cardSelector:'.packageCard',fromCards:true,id:c=>resolve(c).id,selected:id=>entries.get(id)?.set.has(id),set:(id,on)=>{const r=entries.get(id),checkbox=grid.querySelector(`[data-select-incoming="${CSS.escape(id||'')}"]`);if(!r||checkbox?.disabled)return;on?r.set.add(id):r.set.delete(id);},commit:()=>intakeView==='downloads'?drawDownloadsInbox():drawPackageDashboard()});
+function bindIntakeMarquee(gridId,commit){
+ const grid=$(gridId);if(!grid)return;
+ // Resolve on demand so newly appended batches participate too.
+ const identity=card=>card.querySelector('[data-select-package],[data-select-incoming]');
+ const selectedSet=box=>box.hasAttribute('data-select-package')?packageSelection:incomingSelected();
+ bindMarqueeSelection(grid,{
+  cardSelector:'.packageCard:not(:has(input:disabled))',fromCards:true,id:identity,
+  selected:box=>selectedSet(box).has(box.dataset.selectPackage||box.dataset.selectIncoming),
+  set:(box,on)=>{
+   const id=box.dataset.selectPackage||box.dataset.selectIncoming,set=selectedSet(box);
+   if(on)set.add(id);else set.delete(id);
+  },commit
+ });
 }
+

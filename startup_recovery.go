@@ -12,6 +12,8 @@ import (
 )
 
 type StartupRecovery struct {
+	Kind   string `json:"kind"`
+	Root   string `json:"root"`
 	ID     string `json:"id"`
 	Status string `json:"status"`
 	Items  int    `json:"items"`
@@ -38,15 +40,22 @@ func pendingDeletionRecovery(p Plan) bool {
 }
 
 func startupRecoveryRow(p Plan) StartupRecovery {
-	r := StartupRecovery{ID: p.ID, Status: p.Status, Items: len(p.Items), Files: len(p.Steps), Error: p.Error}
+	r := StartupRecovery{Kind: p.Action, ID: p.ID, Status: p.Status, Items: len(p.Items), Files: len(p.Steps), Error: p.Error}
 	for _, st := range p.Steps {
+		if r.Root == "" {
+			r.Root = st.SourceRoot
+			if p.MediaImport != nil || p.Install != nil || p.Action == "import" {
+				r.Root = st.DestRoot
+			}
+		}
 		r.Bytes += st.Size
 	}
 	return r
 }
 
 func (s *Studio) refreshStartupRecovery() {
-	rows := []StartupRecovery{}
+	rows := append([]StartupRecovery{}, s.profileFaults...)
+	rows = append(rows, s.optimisePending()...)
 	files, _ := filepath.Glob(filepath.Join(s.dir, "journal", "*.json"))
 	for _, path := range files {
 		var p Plan
@@ -54,9 +63,12 @@ func (s *Studio) refreshStartupRecovery() {
 		if e == nil {
 			e = json.Unmarshal(b, &p)
 		}
+		if e == nil && (!validBackupID(p.ID) || filepath.Base(path) != p.ID+".json" || p.Action == "" || p.Status == "") {
+			e = errors.New("Incomplete record")
+		}
 		if e != nil {
-			rows = append(rows, StartupRecovery{ID: strings.TrimSuffix(filepath.Base(path), ".json"), Error: "This operation record could not be read. Files were left intact. " + e.Error()})
-		} else if pendingDeletionRecovery(p) {
+			rows = append(rows, StartupRecovery{Kind: "inspect", Root: s.dir, ID: strings.TrimSuffix(filepath.Base(path), ".json"), Error: "This operation record could not be read. Files were left intact. " + e.Error()})
+		} else if pendingChange(p) {
 			rows = append(rows, startupRecoveryRow(p))
 		}
 	}
@@ -84,7 +96,7 @@ func (s *Studio) startStartupRecovery(id string) (Job, error) {
 	pending := append([]StartupRecovery(nil), s.startupRecovery...)
 	s.mu.Unlock()
 	if len(pending) == 0 {
-		return Job{}, errors.New("No interrupted deletions need recovery")
+		return Job{}, errors.New("No interrupted operations need recovery")
 	}
 	if id != "" {
 		filtered := []StartupRecovery{}
@@ -98,7 +110,7 @@ func (s *Studio) startStartupRecovery(id string) (Job, error) {
 	if len(pending) == 0 {
 		return Job{}, errors.New("This interrupted operation is no longer pending")
 	}
-	return s.backgroundTask("startuprecovery", "Restoring files from the interrupted deletion. No further files will be deleted", 24*time.Hour, func(ctx context.Context, progress func(int, int, string) error) (map[string]any, error) {
+	return s.backgroundTask("startuprecovery", "Checking interrupted operations and restoring files", 24*time.Hour, func(ctx context.Context, progress func(int, int, string) error) (map[string]any, error) {
 		s.mu.Lock()
 		if s.installBusy || s.scan.Running {
 			s.mu.Unlock()
@@ -123,8 +135,18 @@ func (s *Studio) startStartupRecovery(id string) (Job, error) {
 		}
 		base := 0
 		for _, row := range pending {
-			if e := progress(base, total, "Opening interrupted deletion record"); e != nil {
+			if e := progress(base, total, "Opening recovery record"); e != nil {
 				return nil, e
+			}
+			if row.Kind == "inspect" {
+				return nil, errors.New(row.Error)
+			}
+			if row.Kind == "merge" || row.Kind == "resize" {
+				if e := s.resumeOptimise(row, func(msg string) { _ = progress(base, total, msg) }); e != nil {
+					return nil, e
+				}
+				base += max(1, row.Files)
+				continue
 			}
 			if len(row.ID) != 32 || !validThumb(row.ID+".png") {
 				return nil, errors.New("A recovery record has an invalid name. Its files were left intact")
@@ -137,7 +159,7 @@ func (s *Studio) startStartupRecovery(id string) (Job, error) {
 			if e != nil {
 				return nil, fmt.Errorf("Could not read the interrupted-operation record. No files from it were changed: %w", e)
 			}
-			if p.ID != row.ID || !pendingDeletionRecovery(p) {
+			if p.ID != row.ID || !pendingChange(p) {
 				return nil, errors.New("The interrupted-operation record changed. Reopen WILMA to review it")
 			}
 			if p.FolderMove != nil && p.FolderMove.Kind != "media" && gameRunning() || len(p.Items) > 0 && !strings.HasPrefix(p.Items[0], "media:") && gameRunning() {
@@ -147,7 +169,9 @@ func (s *Studio) startStartupRecovery(id string) (Job, error) {
 				return nil, fmt.Errorf("Could not preserve the operation record before recovery. Free some space on the profile drive and try again: %w", e)
 			}
 			localProgress := func(done, _ int, message string) error { return progress(base+done, total, message) }
-			if p.Deletion != nil {
+			if !pendingDeletionRecovery(p) {
+				e = s.resumeChange(p)
+			} else if p.Deletion != nil {
 				e = s.recoverFileDeletion(p)
 				if e == nil {
 					// A retained conflict is an actionable failure, not a success.
